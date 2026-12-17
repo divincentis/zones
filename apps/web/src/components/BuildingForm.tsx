@@ -1,3 +1,4 @@
+import { MAX_NAME_LENGTH } from '../lib/project';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import type { RoofType } from '@zones/engine';
 import { isPlainNumber, parseFeet } from '../lib/feetInches';
@@ -13,6 +14,7 @@ import type {
 interface Props {
   form: FormState;
   onChange: (form: FormState) => void;
+  onNameChange: (name: string) => void;
   units: LengthUnits;
   onUnitsChange: (units: LengthUnits) => void;
   /** Board width (ft) to round zone widths up to for takeoff. null = off. */
@@ -165,7 +167,7 @@ function PitchField({ pitchDegrees, onChange }: { pitchDegrees: number; onChange
   const handleDeg = (raw: string) => {
     setDegText(raw);
     const parsed = Number(raw);
-    if (raw.trim() !== '' && !Number.isNaN(parsed)) {
+    if (raw.trim() !== '' && Number.isFinite(parsed)) {
       lastEmitted.current = parsed;
       setRiseText(String(round2(degreesToRise12(parsed))));
       onChange(parsed);
@@ -175,7 +177,7 @@ function PitchField({ pitchDegrees, onChange }: { pitchDegrees: number; onChange
   const handleRise = (raw: string) => {
     setRiseText(raw);
     const parsed = Number(raw);
-    if (raw.trim() !== '' && !Number.isNaN(parsed)) {
+    if (raw.trim() !== '' && Number.isFinite(parsed)) {
       const deg = rise12ToDegrees(parsed);
       lastEmitted.current = deg;
       setDegText(String(round2(deg)));
@@ -221,10 +223,12 @@ function PitchField({ pitchDegrees, onChange }: { pitchDegrees: number; onChange
   );
 }
 
-export function BuildingForm({ form, onChange, boardSize, onBoardSizeChange, units, onUnitsChange }: Props) {
+export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardSizeChange, units, onUnitsChange }: Props) {
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     onChange({ ...form, [key]: value });
 
+  // A hidden, invalid pitch must not prevent a flat building being saved.
+  const flatPitch = form.pitchDegrees >= 0 && form.pitchDegrees < 90 ? form.pitchDegrees : 0;
   const stepped = form.stepEnabled;
   const hasRidge = !stepped && (form.roofType === 'gable' || form.roofType === 'hip');
   const isMonoslope = !stepped && form.roofType === 'monoslope';
@@ -246,9 +250,10 @@ export function BuildingForm({ form, onChange, boardSize, onBoardSizeChange, uni
           id="field-project-name"
           type="text"
           style={FIELD_STYLE}
+          maxLength={MAX_NAME_LENGTH}
           value={form.projectName}
           placeholder="Untitled project"
-          onChange={(e) => set('projectName', e.target.value)}
+          onChange={(e) => onNameChange(e.target.value)}
         />
       </div>
 
@@ -261,7 +266,7 @@ export function BuildingForm({ form, onChange, boardSize, onBoardSizeChange, uni
             // FM 1-28 Fig. 3.2.2b/c are drawn for "adjoining low-sloped
             // roofs" only, so turning a step on pins both sections flat
             // rather than collecting a pitch the engine would reject.
-            onChange({ ...form, stepEnabled: e.target.checked, roofType: 'flat' })
+            onChange({ ...form, stepEnabled: e.target.checked, roofType: 'flat', pitchDegrees: flatPitch })
           }
         />
         <label htmlFor="stepped" style={{ ...LABEL_STYLE, margin: 0, cursor: 'pointer' }}>
@@ -283,7 +288,10 @@ export function BuildingForm({ form, onChange, boardSize, onBoardSizeChange, uni
             id="field-roof-type"
             style={FIELD_STYLE}
             value={form.roofType}
-            onChange={(e) => set('roofType', e.target.value as RoofType)}
+            onChange={(e) => {
+              const roofType = e.target.value as RoofType;
+              onChange({ ...form, roofType, pitchDegrees: roofType === 'flat' ? flatPitch : form.pitchDegrees });
+            }}
           >
             <option value="flat">Flat / low-slope</option>
             <option value="gable">Gable</option>
@@ -370,7 +378,7 @@ export function BuildingForm({ form, onChange, boardSize, onBoardSizeChange, uni
           </div>
           <div style={{ ...NOTE_STYLE, marginBottom: 14 }}>
             {form.roofType === 'hip'
-              ? 'FM 1-28 has no figure for hip roofs, so one can only be zoned at 7° or less, where it is treated as low-slope.'
+              ? 'FM 1-28 has no figure for hip roofs, so one can only be zoned at 7° or less, where it is treated as low-slope. All four sides have equal pitch.'
               : 'At 7° or less a gable is zoned as low-slope. Above 45° it is zoned as wall construction, Zones 4 and 5 (FM 1-28 §3.4.6).'}{' '}
             Parapets and overhangs are not modeled on pitched roofs.
           </div>

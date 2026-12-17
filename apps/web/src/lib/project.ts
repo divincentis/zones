@@ -1,11 +1,11 @@
 import type { ABasis, RoofType } from '@zones/engine';
 import {
-  DEFAULT_FORM_STATE,
+  DEFAULT_FORM_STATE, V1_FORM_DEFAULTS,
   type FormState,
   type MonoslopeHighSideChoice,
   type RidgeAxisChoice,
   type StepEdgeChoice,
-} from './buildModel';
+} from './form';
 import { DEFAULT_LENGTH_UNITS, type LengthUnits } from './lengthFormat';
 
 /**
@@ -50,7 +50,7 @@ const CHOICES = {
  * reach the renderer.
  */
 const MAX_NUMBER = 1e6;
-const MAX_NAME_LENGTH = 200;
+export const MAX_NAME_LENGTH = 200;
 
 export type ProjectCheck = { ok: true; project: Project } | { ok: false; error: string };
 
@@ -154,12 +154,12 @@ export function projectFileName(project: Project): string {
  * read and edited by hand, and a field added later needs nothing done here.
  */
 export function projectToFragment(project: Project): string {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ v: '1' });
   for (const key of Object.keys(DEFAULT_FORM_STATE) as (keyof FormState)[]) {
-    if (project.form[key] !== DEFAULT_FORM_STATE[key]) params.set(key, String(project.form[key]));
+    if (project.form[key] !== V1_FORM_DEFAULTS[key]) params.set(key, String(project.form[key]));
   }
   if (project.boardSize !== null) params.set('boardSize', String(project.boardSize));
-  if (project.units !== DEFAULT_LENGTH_UNITS) params.set('units', project.units);
+  if (project.units !== 'feetInches') params.set('units', project.units);
   return params.toString();
 }
 
@@ -170,6 +170,8 @@ export function projectToFragment(project: Project): string {
  */
 export function projectFromFragment(fragment: string): ProjectCheck | null {
   const params = new URLSearchParams(fragment.replace(/^#/, ''));
+  const version = params.get('v');
+  if (version !== null && version !== '1') return { ok: false, error: 'unsupported link version' };
   const form: Record<string, unknown> = {};
   for (const key of Object.keys(DEFAULT_FORM_STATE) as (keyof FormState)[]) {
     const text = params.get(key);
@@ -183,6 +185,6 @@ export function projectFromFragment(fragment: string): ProjectCheck | null {
   }
   const board = params.get('boardSize');
   const units = params.get('units');
-  if (Object.keys(form).length === 0 && board === null && units === null) return null;
-  return checkProject({ form, boardSize: board === null ? null : Number(board), units: units ?? undefined });
+  if (version === null && Object.keys(form).length === 0 && board === null && units === null) return null;
+  return checkProject({ form: { ...V1_FORM_DEFAULTS, ...form }, boardSize: board === null ? null : Number(board), units: units ?? 'feetInches' });
 }

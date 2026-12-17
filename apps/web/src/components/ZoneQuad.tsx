@@ -4,20 +4,23 @@ import type { ThreeEvent } from '@react-three/fiber';
 import type { Vec3 } from '../lib/vec3';
 
 interface Props {
-  corners: [Vec3, Vec3, Vec3, Vec3];
+  corners: Vec3[];
   color: string;
   hovered: boolean;
   onHoverStart: (e: ThreeEvent<PointerEvent | MouseEvent>) => void;
   onHoverEnd: () => void;
 }
 
-/** A flat quad mesh from 4 world-space corners — roof pieces are rectangles on their roof plane, wall pieces vertical quads whose top (and sometimes base) follows the roof line. */
+/** A convex face in world space — roof pieces are rectangles on their roof plane, wall pieces vertical quads whose top (and sometimes base) follows the roof line. */
 export function ZoneQuad({ corners, color, hovered, onHoverStart, onHoverEnd }: Props) {
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
     const positions = new Float32Array(corners.flat());
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    // Hip clipping can produce triangles and polygons with more than four vertices.
+    const indices: number[] = [];
+    for (let i = 2; i < corners.length; i++) indices.push(0, i - 1, i);
+    geo.setIndex(indices);
     geo.computeVertexNormals();
     return geo;
   }, [corners]);

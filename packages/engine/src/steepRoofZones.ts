@@ -1,3 +1,4 @@
+import { roofSlopeFactor } from './roofSurface.js';
 import type { ABasis, FootprintNode } from './types.js';
 import { localRectToWorld } from './geometry.js';
 import { resolveRidgeGeometry } from './ridgeGeometry.js';
@@ -67,6 +68,7 @@ export interface SteepRoofZoneResult {
    * is what gets covered.
    */
   slopeFactor: number;
+  kind: 'gable';
   source:
     | 'FM Global 1-28 Fig 3.2.2d-1'
     | 'FM Global 1-28 Fig 3.2.2d-2'
@@ -142,7 +144,7 @@ export function computeSteepRoofZones(
   const rakeFieldMin = rakeBandGeom;
   const rakeFieldMax = rakeExtent - rakeBandGeom;
   const tan = Math.tan((pitch * Math.PI) / 180);
-  const slopeFactor = 1 / Math.cos((pitch * Math.PI) / 180);
+  const slopeFactor = roofSlopeFactor(node);
 
   if (pitch > 45) {
     // Fig. 3.4.6a: Zone 5 up each rake and across the peak, Zone 4 between.
@@ -182,6 +184,7 @@ export function computeSteepRoofZones(
       ridgeOrEaveBand: ridgeRun,
       ridgeBandDrop: ridgeRun * tan,
       slopeFactor,
+      kind: 'gable',
       source: 'FM Global 1-28 Fig 3.4.6a',
     };
   }
@@ -242,6 +245,7 @@ export function computeSteepRoofZones(
       rakeBand,
       ridgeOrEaveBand,
       slopeFactor,
+      kind: 'gable',
       source: 'FM Global 1-28 Fig 3.2.2d-1',
     };
   }
@@ -285,6 +289,7 @@ export function computeSteepRoofZones(
     rakeBand,
     ridgeOrEaveBand,
     slopeFactor,
+    kind: 'gable',
     source: 'FM Global 1-28 Fig 3.2.2d-2',
   };
 }

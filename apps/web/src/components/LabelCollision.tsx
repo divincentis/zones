@@ -48,7 +48,7 @@ const LABEL_GAP = 3;
  * Labels are placed in `priority` order (lower number = placed first, and
  * therefore never nudged on a lower-priority label's account), so the zone
  * call-outs that matter most stay put at their anchor and the ones that
- * matter least do the moving — see DIM_PRIORITY in Scene3D.
+ * matter least do the moving — see DIM_PRIORITY in SceneDimensions.
  *
  * A label that must move goes down-screen by default; one registered with
  * `retreat` goes whichever way is *away from the camera* instead, which is

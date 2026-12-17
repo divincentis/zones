@@ -1,9 +1,9 @@
+import { roofSlopeFactor, roundUpToBoard } from '@zones/engine';
 import {
   isMonoslopeRoofResult,
   isSteepRoofResult,
   isSteppedRoofResult,
   isTallRoofResult,
-  roofSlopeFactor,
   zoneSurfaceArea,
   type ComputationResult,
 } from './buildModel';
@@ -36,7 +36,7 @@ export interface ZoneDimension {
 export const fmt = (n: number, units: LengthUnits) => formatLength(n, units);
 
 /** Rounds n up to the next multiple of boardSize, e.g. for board-coverage takeoff. */
-export const roundUpToBoard = (n: number, boardSize: number) => Math.ceil(n / boardSize) * boardSize;
+export { roundUpToBoard };
 
 /**
  * Formats a width. When boardSize is set, roofers order whole boards
@@ -124,7 +124,7 @@ export function computeZoneTables(
   if (sections.length === 0) {
     const dims = roofZoneDimensions(result, boardSize, units);
     addWallDimensions(dims, result.walls, units);
-    const slope = roofSlopeFactor(result.roof);
+    const slope = roofSlopeFactor(result.building);
     return [
       {
         title: 'Zone areas',
@@ -133,7 +133,7 @@ export function computeZoneTables(
         // no longer multiply out.
         areaNote:
           slope > 1
-            ? `Roof areas are measured on the slope (plan area × ${slope.toFixed(3)}); band widths are plan dimensions.`
+            ? `${result.building.roofType === 'hip' ? 'Equal pitch on all sides. ' : ''}Roof areas are measured on the slope (plan area × ${slope.toFixed(3)}); band widths are plan dimensions.`
             : undefined,
         zones: zoneEntries(dims, (zoneId) => zoneSurfaceArea(result, zoneId)),
         totals: {
@@ -406,4 +406,9 @@ function addWallDimensions(
   if (walls.pieces.some((p) => p.zoneId === '5')) {
     (out['5'] ??= []).push({ label: 'Width', formula: 'a', value: fmt(walls.a.a, units) });
   }
+}
+
+export function calculationBasis(result: ComputationResult): string {
+  const walls = [...new Set([result.walls.source, result.step?.upperWalls.source].filter(Boolean))];
+  return `${result.reference.standard} (${result.reference.revision} revision). Roof — ${result.roof.source}. Walls — ${walls.join(', ')}.`;
 }

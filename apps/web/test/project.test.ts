@@ -121,20 +121,19 @@ describe('project files', () => {
 });
 
 describe('share links', () => {
-  it('the default building is an empty fragment', () => {
-    expect(projectToFragment(DEFAULT_PROJECT)).toBe('');
+  it('the default building carries a version marker', () => {
+    expect(projectToFragment(DEFAULT_PROJECT)).toBe('v=1');
   });
 
   it('lists only what differs from the default, under the fields’ own names', () => {
-    expect(projectToFragment(project({ length: 200, roofType: 'gable' }))).toBe('length=200&roofType=gable');
+    expect(projectToFragment(project({ length: 200, roofType: 'gable' }))).toBe('v=1&length=200&roofType=gable');
   });
 
   it('round-trips every kind of building', () => {
     for (const [name, overrides] of Object.entries(BUILDINGS)) {
       const p = project(overrides, name === 'gable20' ? 8 : null);
-      // The default building is an empty fragment, which reads as "no link".
       const read = projectFromFragment(projectToFragment(p));
-      expect(read ? ok(read) : DEFAULT_PROJECT, name).toEqual(p);
+      expect(ok(read), name).toEqual(p);
     }
   });
 
@@ -151,8 +150,8 @@ describe('share links', () => {
   });
 
   it('carries the units only when they are not the default', () => {
-    expect(projectToFragment(project({}, null, 'feetInches'))).toBe('');
-    expect(projectToFragment(project({}, null, 'decimal'))).toBe('units=decimal');
+    expect(projectToFragment(project({}, null, 'feetInches'))).toBe('v=1');
+    expect(projectToFragment(project({}, null, 'decimal'))).toBe('v=1&units=decimal');
     expect(ok(projectFromFragment('#units=decimal')).units).toBe('decimal');
     expect(errorOf(projectFromFragment('#units=metric'))).toMatch(/units/);
     expect(ok(parseProject(serializeProject(project({ length: 90 }, 4, 'decimal'))))).toEqual(project({ length: 90 }, 4, 'decimal'));

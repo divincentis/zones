@@ -45,6 +45,9 @@ export function HelpModal({ onClose }: HelpModalProps) {
               can&apos;t be zoned as entered, the view says why.
             </li>
             <li>
+              <b>Open</b> also accepts a .zbCAD.json drawing with one closed rectangular polyline. Its first edge sets length. Check the default height and roof after importing. Use History for previous buildings and the Zones panel for CSV quantities and a full-size DXF in feet.
+            </li>
+            <li>
               <b>Gable</b> and <b>monoslope</b> roofs take a pitch in degrees or as rise in 12. A gable at 7° or less
               is zoned as low-slope, and one over 45° is zoned as wall construction (Zones 4 and 5). A <b>hip</b>{' '}
               roof is only covered at 7° or less.

@@ -1,6 +1,7 @@
+import { importFootprint } from '../lib/exchange';
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_PROJECT, parseProject, projectFileName, serializeProject, type Project } from '../lib/project';
-import { shareUrl } from '../lib/projectStorage';
+import { checkProject, DEFAULT_PROJECT, parseProject, projectFileName, serializeProject, type Project } from '../lib/project';
+import { previousProjects, shareUrl } from '../lib/projectStorage';
 
 interface Props {
   project: Project;
@@ -40,6 +41,8 @@ export function ProjectBar({ project, onOpen, initialNotice }: Props) {
     setNotice({ text, error });
   };
 
+  const [history, setHistory] = useState<Project[]>([]);
+  const valid = checkProject(project).ok;
   const save = () => {
     const url = URL.createObjectURL(new Blob([serializeProject(project)], { type: 'application/json' }));
     const link = document.createElement('a');
@@ -52,10 +55,12 @@ export function ProjectBar({ project, onOpen, initialNotice }: Props) {
   };
 
   const open = async (file: File) => {
-    const read = parseProject(await file.text());
+    const text = await file.text();
+    const cad = /\.zbcad\.json$/i.test(file.name);
+    const read = cad ? importFootprint(text) : parseProject(text);
     if (read.ok) {
       onOpen(read.project);
-      say(`Opened ${file.name}.`);
+      say(cad ? 'Imported footprint only. Check height and roof settings before use.' : `Opened ${file.name}.`);
     } else {
       say(`${file.name} could not be opened: ${read.error}.`, true);
     }
@@ -86,16 +91,28 @@ export function ProjectBar({ project, onOpen, initialNotice }: Props) {
         <button type="button" onClick={() => fileInput.current?.click()}>
           Open
         </button>
-        <button type="button" onClick={save}>
+        <button type="button" disabled={!valid} onClick={save}>
           Save
         </button>
-        <button type="button" onClick={copyLink}>
+        <button type="button" disabled={!valid} onClick={copyLink}>
           Copy link
         </button>
         <button type="button" onClick={startOver}>
           New
         </button>
+        <button type="button" onClick={() => {
+          const entries = previousProjects();
+          setHistory(history.length ? [] : entries);
+          if (!entries.length) say('No previous buildings saved yet.');
+        }}>History</button>
       </div>
+      {history.map((entry, i) => (
+        <button key={i} type="button" onClick={() => {
+          onOpen(entry);
+          setHistory([]);
+          say('Restored a previous building.');
+        }}>Restore {entry.form.projectName || 'Untitled'} · {entry.form.length} × {entry.form.width} ft · {entry.form.roofType}</button>
+      ))}
       <input
         ref={fileInput}
         type="file"
@@ -105,7 +122,7 @@ export function ProjectBar({ project, onOpen, initialNotice }: Props) {
           const file = e.target.files?.[0];
           // Cleared so choosing the same file again still counts as a change.
           e.target.value = '';
-          if (file) void open(file);
+          if (file) void open(file).catch(() => say('Could not read the file.', true));
         }}
       />
       {notice && (

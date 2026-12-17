@@ -56,6 +56,7 @@ export interface LowSlopeRoofZoneResult {
   parapetCreditsCorners: boolean;
   /** Always 'lowRise' here — carried so callers can report which clause of the height limit was met. */
   regime: HeightRegimeResult;
+  kind: 'lowSlope';
   source: 'FM Global 1-28 Fig 3.2.2a';
 }
 
@@ -249,6 +250,7 @@ export function computeLowSlopeRoofZones(
     roofWidth,
     parapetCreditsCorners,
     regime,
+    kind: 'lowSlope',
     source: 'FM Global 1-28 Fig 3.2.2a',
   };
 }
