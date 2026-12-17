@@ -22,12 +22,6 @@ import { resolveMonoslopeGeometry } from './monoslopeGeometry.js';
  * and high" idea: highHeight = eaveHeight + span * tan(pitch),
  * mean = (eaveHeight + highHeight) / 2 = eaveHeight + (span * tan(pitch)) / 2.
  * Also plain geometry, not standard-specific.
- *
- * Hip and monoslope ZONE geometry (where Zones 1/2/3 fall) is a separate,
- * not-yet-sourced concern — see steepRoofZones.ts, which still throws for
- * both. This function only resolves `h`, which wall zones' `a` parameter
- * (aParameter.ts) also depends on — so wall zones become computable for
- * hip/monoslope buildings even before their roof zone figures are sourced.
  */
 export function meanRoofHeight(node: FootprintNode): number {
   if (node.roofType === 'flat') {

@@ -52,6 +52,7 @@ export interface TallRoofZoneResult {
   /** True if parapetHeight >= 3 ft — Zone 3 corners are credited to Zone 2 (Table 3.2.2f, note 2). */
   parapetCreditsCorners: boolean;
   regime: HeightRegimeResult;
+  kind: 'tall';
   source: 'FM Global 1-28 Fig 3.2.2f';
 }
 
@@ -149,6 +150,7 @@ export function computeTallRoofZones(
     roofWidth,
     parapetCreditsCorners,
     regime,
+    kind: 'tall',
     source: 'FM Global 1-28 Fig 3.2.2f',
   };
 }

@@ -1,76 +1,20 @@
 import {
-  computeLowSlopeRoofZones,
-  computeMonoslopeRoofZones,
-  computeSteepRoofZones,
-  computeSteppedRoofZones,
-  computeSteppedWallZones,
-  computeTallRoofZones,
-  computeWallZones,
-  heightRegime,
-  type ABasis,
+  analyzeBuilding,
+  type RoofZoneResult,
+  type ComputationResult,
   type FootprintNode,
   type HeightRegimeResult,
-  type LowSlopeRoofZoneResult,
   type MonoslopeRoofZoneResult,
-  type RoofType,
   type SteepRoofZoneResult,
   type SteppedRoofZoneResult,
   type TallRoofZoneResult,
   type Vec2,
-  type WallZoneResult,
 } from '@zones/engine';
 import { formatLength, type LengthUnits } from './lengthFormat';
 
-export type RidgeAxisChoice = 'length' | 'width';
-export type MonoslopeHighSideChoice = 'lengthNear' | 'lengthFar' | 'widthNear' | 'widthFar';
-/** Which wall of the primary section the stepped section abuts. */
-export type StepEdgeChoice = 'lengthFar' | 'lengthNear' | 'widthFar' | 'widthNear';
-
-export interface FormState {
-  projectName: string;
-  length: number;
-  width: number;
-  eaveHeight: number;
-  parapetHeight: number;
-  overhangDepth: number;
-  aBasis: ABasis;
-  roofType: RoofType;
-  pitchDegrees: number;
-  ridgeAlong: RidgeAxisChoice;
-  monoslopeHighSide: MonoslopeHighSideChoice;
-  /** Stepped (abutting) second section — FM 1-28 Fig. 3.2.2b/c. Low-slope only. */
-  stepEnabled: boolean;
-  stepEdge: StepEdgeChoice;
-  /** How far the stepped section projects out from the shared wall. */
-  stepDepth: number;
-  /** Its extent along the shared wall. */
-  stepSpan: number;
-  /** Offset of its near end along the shared wall, from the primary's origin corner. */
-  stepOffset: number;
-  stepEaveHeight: number;
-  stepParapetHeight: number;
-}
-
-export const DEFAULT_FORM_STATE: FormState = {
-  projectName: '',
-  length: 120,
-  width: 80,
-  eaveHeight: 22,
-  parapetHeight: 0,
-  overhangDepth: 0,
-  aBasis: 'boundingRect',
-  roofType: 'flat',
-  pitchDegrees: 20,
-  ridgeAlong: 'length',
-  monoslopeHighSide: 'lengthFar',
-  stepEnabled: false,
-  stepEdge: 'widthFar',
-  stepDepth: 70,
-  stepSpan: 50,
-  stepOffset: 0,
-  stepEaveHeight: 40,
-  stepParapetHeight: 0,
-};
+import { checkProject } from './project';
+import type { FormState } from './form';
+export * from './form';
 
 export function buildFootprint(form: FormState): FootprintNode {
   const vertices: Vec2[] = [
@@ -208,23 +152,19 @@ export function buildStepSection(form: FormState): FootprintNode {
   };
 }
 
-export type RoofZoneResult =
-  | LowSlopeRoofZoneResult
-  | TallRoofZoneResult
-  | SteepRoofZoneResult
-  | MonoslopeRoofZoneResult
-  | SteppedRoofZoneResult;
+export type { ComputationResult, RoofZoneResult, StepResult } from '@zones/engine';
+export { zoneSurfaceArea } from '@zones/engine';
 
 export function isSteepRoofResult(roof: RoofZoneResult): roof is SteepRoofZoneResult {
-  return 'rakeBand' in roof;
+  return roof.kind === 'gable';
 }
 
 export function isMonoslopeRoofResult(roof: RoofZoneResult): roof is MonoslopeRoofZoneResult {
-  return 'highBand' in roof;
+  return roof.kind === 'monoslope';
 }
 
 export function isSteppedRoofResult(roof: RoofZoneResult): roof is SteppedRoofZoneResult {
-  return 'treatment' in roof;
+  return roof.kind === 'stepped';
 }
 
 /** Why a building falls under the low-slope figure it does, in the terms of FM 1-28 §3.2.2's height limit. */
@@ -249,48 +189,7 @@ export function pitchBandLabel(band: string): string {
 }
 
 export function isTallRoofResult(roof: RoofZoneResult): roof is TallRoofZoneResult {
-  return 'cornerLeg' in roof;
-}
-
-/**
- * Plan area × this = area on the roof surface. Roof pieces carry plan areas
- * (zones are laid out in plan), which on a pitched roof understates what
- * actually gets covered — by 6% at 20°, 41% at 45°.
- */
-export function roofSlopeFactor(roof: RoofZoneResult): number {
-  return isSteepRoofResult(roof) || isMonoslopeRoofResult(roof) ? roof.slopeFactor : 1;
-}
-
-export interface StepResult {
-  /** The taller section. `building` on the result is always the lower one. */
-  upper: FootprintNode;
-  upperWalls: WallZoneResult;
-  treatment: SteppedRoofZoneResult['treatment'];
-  heightDifference: number;
-}
-
-export interface ComputationResult {
-  /** The only section for a plain building; the LOWER section when stepped. */
-  building: FootprintNode;
-  roof: RoofZoneResult;
-  walls: WallZoneResult;
-  step?: StepResult;
-}
-
-/**
- * One zone's total area across the whole building, each piece measured on the
- * surface it lies on. Sums roof and walls together because a zone id is not
- * confined to one of them: a gable steeper than 45° is zoned as wall
- * construction, so its roof slopes carry Zones 4 and 5 too.
- */
-export function zoneSurfaceArea(result: ComputationResult, zoneId: string): number {
-  const sum = (pieces: Array<{ zoneId: string; area: number }>) =>
-    pieces.filter((p) => p.zoneId === zoneId).reduce((total, p) => total + p.area, 0);
-  return (
-    roofSlopeFactor(result.roof) * sum(result.roof.pieces) +
-    sum(result.walls.pieces) +
-    (result.step ? sum(result.step.upperWalls.pieces) : 0)
-  );
+  return roof.kind === 'tall';
 }
 
 export type ComputationOutcome =
@@ -299,60 +198,12 @@ export type ComputationOutcome =
 
 export function computeZones(form: FormState, boardSize?: number): ComputationOutcome {
   try {
-    const building = buildFootprint(form);
-
-    if (form.stepEnabled) {
-      const second = buildStepSection(form);
-      const roof = computeSteppedRoofZones([building, second], form.aBasis, boardSize);
-      // computeSteppedRoofZones identifies lower/upper by elevation, which may
-      // not be the order they were passed in — follow its answer rather than
-      // assuming the primary section is the lower one.
-      const lowerIsPrimary = roof.lower.id === building.id;
-      const lower = lowerIsPrimary ? building : second;
-      const upper = lowerIsPrimary ? second : building;
-      const walls = computeSteppedWallZones(
-        lower,
-        upper,
-        roof.abutment,
-        roof.lower.elevation,
-        form.aBasis
-      );
-      return {
-        ok: true,
-        result: {
-          building: lower,
-          roof,
-          walls: walls.sections[0].walls,
-          step: {
-            upper,
-            upperWalls: walls.sections[1].walls,
-            treatment: roof.treatment,
-            heightDifference: roof.heightDifference,
-          },
-        },
-      };
-    }
-
-    const pitch = building.roof.pitchDegrees;
-    // Which low-slope figure applies turns on height, not just slope: Fig.
-    // 3.2.2a stops at 60 ft (90 ft where h/w <= 1) and Fig. 3.2.2f takes over.
-    const lowSlope = (): RoofZoneResult =>
-      heightRegime(building, form.aBasis).regime === 'tall'
-        ? computeTallRoofZones(building, form.aBasis, boardSize)
-        : computeLowSlopeRoofZones(building, form.aBasis, boardSize);
-    let roof: RoofZoneResult;
-    if (building.roofType === 'monoslope') {
-      // §3.4.1.A: monoslope ≤3° is treated the same as low-slope gable;
-      // 3°-30° uses its own figures (Fig 3.4.1a/b) — a narrower low-slope
-      // cutoff than gable/hip's 7°.
-      roof =
-        pitch <= 3 ? lowSlope() : computeMonoslopeRoofZones(building, form.aBasis, boardSize);
-    } else {
-      roof =
-        pitch <= 7 ? lowSlope() : computeSteepRoofZones(building, form.aBasis, boardSize);
-    }
-    const walls = computeWallZones(building, form.aBasis);
-    return { ok: true, result: { building, roof, walls } };
+    if (form.pitchDegrees < 0) return { ok: false, error: 'Roof pitch must be at least 0°.' };
+    const checked = checkProject({ form, boardSize });
+    if (!checked.ok) return { ok: false, error: checked.error };
+    const structures = [buildFootprint(form)];
+    if (form.stepEnabled) structures.push(buildStepSection(form));
+    return { ok: true, result: analyzeBuilding({ structures, aBasis: form.aBasis }, boardSize) };
   } catch (err) {
     return { ok: false, error: explainFailure(form, err) };
   }

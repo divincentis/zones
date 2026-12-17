@@ -1,4 +1,5 @@
 import {
+  checkProject,
   AUTOSAVE_KEY,
   DEFAULT_PROJECT,
   parseProject,
@@ -29,7 +30,11 @@ export interface InitialProject {
 export function loadInitialProject(): InitialProject {
   const linked = projectFromFragment(window.location.hash);
   if (linked?.ok) {
-    return { project: linked.project, notice: { text: 'Opened the building from the link.' }, hadLink: true };
+    return {
+      project: linked.project,
+      notice: { text: 'Previewing a shared building. Editing it starts a new autosave.' },
+      hadLink: true,
+    };
   }
   const notice = linked
     ? { text: `The link's building could not be read (${linked.error}).`, error: true }
@@ -39,7 +44,7 @@ export function loadInitialProject(): InitialProject {
   return { project: saved ?? DEFAULT_PROJECT, notice, hadLink: linked !== null };
 }
 
-function readAutosave(): Project | null {
+export function readAutosave(): Project | null {
   try {
     const text = window.localStorage.getItem(AUTOSAVE_KEY);
     const read = text ? parseProject(text) : null;
@@ -50,16 +55,44 @@ function readAutosave(): Project | null {
   }
 }
 
-export function writeAutosave(project: Project): void {
+const HISTORY_KEY = AUTOSAVE_KEY + '.history';
+
+export function previousProjects(): Project[] {
   try {
-    window.localStorage.setItem(AUTOSAVE_KEY, serializeProject(project));
+    const entries: unknown = JSON.parse(window.localStorage.getItem(HISTORY_KEY) ?? '[]');
+    if (!Array.isArray(entries)) return [];
+    return entries.flatMap((entry) => {
+      const read = checkProject(entry);
+      return read.ok ? [read.project] : [];
+    });
   } catch {
-    // Same: nothing to be done, and nothing lost that was promised.
+    return [];
+  }
+}
+
+// Keep checkpoints at project boundaries, so typing ten digits cannot
+// evict the job that was open before following a link or opening a file.
+export function writeAutosave(project: Project, checkpoint?: Project): boolean {
+  try {
+    if (!checkProject(project).ok) return false;
+    const next = serializeProject(project);
+    const prior = checkpoint ? readAutosave() : null;
+    const backups = [checkpoint, prior].filter(
+      (p): p is Project => !!p && checkProject(p).ok && serializeProject(p) !== next
+    );
+    if (checkpoint && backups.length) {
+      const unique = new Map([...backups, ...previousProjects()].map((p) => [serializeProject(p), p]));
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify([...unique.values()].slice(0, 10)));
+    }
+    window.localStorage.setItem(AUTOSAVE_KEY, next);
+    return true;
+  } catch {
+    return false;
   }
 }
 
 /**
- * Takes a followed link's building off the address once it has been opened.
+ * Takes a followed link's building off the address after the first successful save.
  * Left there, it would go stale with the first edit and then reopen the old
  * building over the autosave on the next reload.
  */

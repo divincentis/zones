@@ -161,6 +161,7 @@ export interface SteppedRoofZoneResult {
   outline: Vec2[];
   abutment: { from: Vec2; to: Vec2; length: number };
   parapetCreditsCorners: boolean;
+  kind: 'stepped';
   source: 'FM Global 1-28 Fig 3.2.2b/c';
 }
 
@@ -779,6 +780,7 @@ export function computeSteppedRoofZones(
     outline: outlineSource.map((p) => localToWorld(frame, p[0], p[1])),
     abutment: { from: abutFrom, to: abutTo, length: abutment.seg.t1 - abutment.seg.t0 },
     parapetCreditsCorners,
+    kind: 'stepped',
     source: 'FM Global 1-28 Fig 3.2.2b/c',
   };
 }

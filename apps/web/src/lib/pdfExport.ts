@@ -1,3 +1,4 @@
+import type { CapturedView } from './captureView';
 import { jsPDF } from 'jspdf';
 import {
   heightRegimeReason,
@@ -15,88 +16,11 @@ import { buildPlanSheet } from './planSheet';
 import { drawPlanSheet } from './planSheetPdf';
 import { readZoneHexes, ZONE_LABELS, type AnyZoneId } from './zoneColors';
 import { describeBranch, WALL_NAMES } from './terms';
-import { computeZoneTables } from './zoneDimensions';
+import { calculationBasis, computeZoneTables } from './zoneDimensions';
 
 const PRELIMINARY_NOTICE =
   'Preliminary — for coordination and takeoff. Not for construction. Not sealed. ' +
   'Geometry only; no pressures, no design loads.';
-
-/**
- * The 3D viewport's dimension labels are DOM elements (drei's `Html`)
- * layered over the WebGL canvas via CSS, not pixels drawn into the canvas
- * itself — only the tick-mark lines are real WebGL geometry. So a raw
- * `canvas.toDataURL()` silently drops every dimension's text. Read the
- * labels currently on screen back out of the DOM and paint them onto the
- * flattened canvas at their projected position, matching their live styles
- * so this stays in sync with any future style change to the labels.
- */
-function drawDimensionLabels(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
-  const canvasRect = canvas.getBoundingClientRect();
-  if (canvasRect.width === 0 || canvasRect.height === 0) return;
-  const scaleX = canvas.width / canvasRect.width;
-  const scaleY = canvas.height / canvasRect.height;
-
-  const labels = document.querySelectorAll<HTMLElement>('[data-pdf-dim-label]');
-  labels.forEach((el) => {
-    const r = el.getBoundingClientRect();
-    // Zero-size labels are hidden/not currently laid out — nothing to draw.
-    if (r.width === 0 || r.height === 0) return;
-
-    const style = getComputedStyle(el);
-    const x = (r.left - canvasRect.left) * scaleX;
-    const y = (r.top - canvasRect.top) * scaleY;
-    const w = r.width * scaleX;
-    const h = r.height * scaleY;
-    const radius = Math.min(3 * scaleX, w / 2, h / 2);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x + radius, y);
-    ctx.arcTo(x + w, y, x + w, y + h, radius);
-    ctx.arcTo(x + w, y + h, x, y + h, radius);
-    ctx.arcTo(x, y + h, x, y, radius);
-    ctx.arcTo(x, y, x + w, y, radius);
-    ctx.closePath();
-    ctx.fillStyle = style.backgroundColor || 'rgba(12,12,16,0.92)';
-    ctx.fill();
-    ctx.clip();
-
-    const borderWidth = (parseFloat(style.borderLeftWidth) || 3) * scaleX;
-    ctx.fillStyle = style.borderLeftColor || '#333333';
-    ctx.fillRect(x, y, borderWidth, h);
-
-    const fontSize = (parseFloat(style.fontSize) || 12) * scaleY;
-    ctx.fillStyle = style.color || '#ffffff';
-    ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    const paddingLeft = (parseFloat(style.paddingLeft) || 7) * scaleX;
-    ctx.fillText(el.textContent ?? '', x + borderWidth + paddingLeft, y + h / 2 + 1);
-    ctx.restore();
-  });
-}
-
-/** The 3D viewport as the user framed it, flattened to an image a PDF can hold. */
-export interface CapturedView {
-  dataUrl: string;
-  /** Height over width. */
-  aspect: number;
-}
-
-export function captureView(canvas: HTMLCanvasElement): CapturedView {
-  // The 3D viewport's WebGL canvas has a transparent background; JPEG has no
-  // alpha channel, so encoding it directly turns the transparent areas black.
-  // Flatten onto a white backing canvas first so the PDF page reads as white.
-  const flattened = document.createElement('canvas');
-  flattened.width = canvas.width;
-  flattened.height = canvas.height;
-  const ctx = flattened.getContext('2d')!;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, flattened.width, flattened.height);
-  ctx.drawImage(canvas, 0, 0);
-  drawDimensionLabels(ctx, canvas);
-  return { dataUrl: flattened.toDataURL('image/jpeg', 0.85), aspect: canvas.height / canvas.width };
-}
 
 export interface ZonePdfInput {
   result: ComputationResult;
@@ -123,8 +47,7 @@ function buildingSummary(form: FormState, result: ComputationResult, units: Leng
     );
   }
   const size = `${len(form.length)} × ${len(form.width)}`;
-  const roof = result.roof;
-  if (isSteepRoofResult(roof) || isMonoslopeRoofResult(roof)) {
+  if (result.building.roofType !== 'flat') {
     return `${size}, eave height ${len(form.eaveHeight)}, ${result.building.roofType} roof at ${Math.round(form.pitchDegrees * 100) / 100}°`;
   }
   return `${size}, height ${len(form.eaveHeight)}, flat / low-slope roof`;
@@ -141,7 +64,6 @@ export function buildZonePdf(input: ZonePdfInput): jsPDF {
   const doc = new jsPDF({ orientation: lead === 'plan' ? 'landscape' : 'portrait', unit: 'pt', format: 'letter' });
 
   const plan = () => {
-    const roof = result.roof;
     const sheet = buildPlanSheet(result, {
       mode: 'print',
       units,
@@ -154,11 +76,11 @@ export function buildZonePdf(input: ZonePdfInput): jsPDF {
           ? `Roof bands are drawn rounded up to ${boardSize} ft boards; each exact width is shown as a minimum.`
           : undefined,
         'Coloured bars outside the roof edge show the wall zone along that side.',
-        isSteepRoofResult(roof) ? 'Dash-dot line: ridge. Arrows point down the slope.' : undefined,
-        isMonoslopeRoofResult(roof) ? 'The arrow points down the slope.' : undefined,
+        form.roofType === 'gable' && form.pitchDegrees > 0 ? 'Dash-dot line: ridge. Arrows point down the slope.' : undefined,
+        form.roofType === 'monoslope' && form.pitchDegrees > 0 ? 'The arrow points down the slope.' : undefined,
         result.building.roof.overhangDepth > 0 ? 'Dashed line: the wall face under the overhang.' : undefined,
         result.step ? 'Heavy line: the step between the two roof levels.' : undefined,
-        `Sources: roof — ${roof.source}; walls — ${result.walls.source}.`,
+        calculationBasis(result),
       ].filter((note): note is string => note !== undefined),
       footer: `Wind Zone Visualizer v${input.version} · zbcad.com/zones`,
     });
@@ -228,7 +150,7 @@ function drawReport(doc: jsPDF, { result, form, boardSize, units, view, zoneHexe
   const parapetCredit = (table: string, credited: boolean) =>
     credited
       ? `Parapet of 3 ft or more all round: Zone 3 corners are credited to Zone 2 (FM 1-28 Table ${table}, note 2).`
-      : form.parapetHeight > 0
+      : result.building.roof.parapetHeight > 0
         ? `Parapet under 3 ft: no Zone 3 to Zone 2 corner credit (FM 1-28 Table ${table}, note 2).`
         : undefined;
 
@@ -236,9 +158,9 @@ function drawReport(doc: jsPDF, { result, form, boardSize, units, view, zoneHexe
     isSteppedRoofResult(roof)
       ? [
           `Stepped building: two abutting low-slope sections, sharing ${len(roof.abutment.length)} of wall.`,
-          `Lower section: ${footprint}, roof at ${len(roof.lower.elevation)}.`,
-          `Upper section: ${len(form.stepSpan)} along the ${WALL_NAMES[form.stepEdge]} by ${len(form.stepDepth)} out from it, ` +
-            `starting ${len(form.stepOffset)} along that wall; roof at ${len(roof.upper.elevation)}.`,
+          `Section 1: ${footprint}, roof at ${len(form.eaveHeight)}.`,
+          `Section 2: ${len(form.stepSpan)} along the ${WALL_NAMES[form.stepEdge]} by ${len(form.stepDepth)} out from it, ` +
+            `starting ${len(form.stepOffset)} along that wall; roof at ${len(form.stepEaveHeight)}.`,
           `The roofs differ by ${len(roof.heightDifference)}: ${
             roof.treatment === 'separate'
               ? `${roof.threshold} ft or more, so they are zoned as two roofs (Fig. 3.2.2b).`
@@ -286,14 +208,14 @@ function drawReport(doc: jsPDF, { result, form, boardSize, units, view, zoneHexe
             ]
           : isTallRoofResult(roof)
             ? [
-                `Building: ${footprint}, ${len(form.eaveHeight)} high. Parapet ${len(form.parapetHeight)}, overhang ${len(form.overhangDepth)}.`,
+                `Building: ${buildingSummary(form,result,units)}. Parapet ${len(result.building.roof.parapetHeight)}, overhang ${len(result.building.roof.overhangDepth)}.`,
                 `Tall building (${heightRegimeReason(roof.regime, units)}): roof zones follow Fig. 3.2.2f, not the h-based Fig. 3.2.2a.`,
                 `Roof a: ${len(roof.a)} (${describeBranch(roof.aGoverningBranch)}). Zone 2 band a; Zone 3 legs 2a = ${len(roof.cornerLeg)} by a. No Zone 1'.`,
                 `Wall corner width a: ${cornerWidth(result.walls)}. Least plan dimension ${len(result.walls.a.lMin)}.`,
                 parapetCredit('3.2.2f', roof.parapetCreditsCorners),
               ]
             : [
-                `Building: ${footprint}, ${len(form.eaveHeight)} high. Parapet ${len(form.parapetHeight)}, overhang ${len(form.overhangDepth)}.`,
+                `Building: ${buildingSummary(form,result,units)}. Parapet ${len(result.building.roof.parapetHeight)}, overhang ${len(result.building.roof.overhangDepth)}.`,
                 `Mean roof height h: ${len(roof.h)} (${heightRegimeReason(roof.regime, units)}, so Fig. 3.2.2a applies).`,
                 `Wall corner width a: ${cornerWidth(result.walls)}. Least plan dimension ${len(result.walls.a.lMin)}.`,
                 `Zone 1' ${roof.hasZone1Prime ? 'applies' : 'does not apply'}: the least plan dimension has to exceed 2.4h = ${len(roof.wideThreshold)}.`,
@@ -395,8 +317,7 @@ function drawReport(doc: jsPDF, { result, form, boardSize, units, view, zoneHexe
   doc.setFontSize(7);
   doc.setTextColor(120, 120, 120);
   put(
-    `Sources: roof zones — ${roof.source}. Wall zones — ${result.walls.source}` +
-      `${result.step && result.step.upperWalls.source !== result.walls.source ? ` (lower), ${result.step.upperWalls.source} (upper)` : ''}.`,
+    calculationBasis(result),
     margin,
     y,
     { maxWidth: pageWidth - margin * 2 }
@@ -404,12 +325,12 @@ function drawReport(doc: jsPDF, { result, form, boardSize, units, view, zoneHexe
 }
 
 /**
- * Builds the PDF and hands it to the browser to save. `canvas` is the 3D
+ * Builds the PDF from the snapshot taken at click time. The view is the 3D
  * viewport when exporting from it, and null from the plan view, where there
  * is no framed view to include.
  */
 export function exportZonePdf(
-  canvas: HTMLCanvasElement | null,
+  view: CapturedView | null,
   result: ComputationResult,
   form: FormState,
   boardSize: number | undefined,
@@ -421,9 +342,9 @@ export function exportZonePdf(
     form,
     boardSize,
     units,
-    view: canvas ? captureView(canvas) : null,
+    view,
     zoneHexes: readZoneHexes(),
-    lead: canvas ? 'view' : 'plan',
+    lead: view ? 'view' : 'plan',
     version,
   });
   const fileSlug = form.projectName.trim()

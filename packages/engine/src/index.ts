@@ -14,3 +14,4 @@ export * from './steppedWallZones.js';
 export * from './heightRegime.js';
 export * from './roofSurface.js';
 export * from './tallRoofZones.js';
+export * from './analyzeBuilding.js';

@@ -105,7 +105,7 @@ describe('computeWallZones — hip and monoslope (wall zones don\'t depend on ro
     expect(total).toBeCloseTo(100 * 10 + 100 * (10 + rise) + 2 * 40 * (10 + rise / 2));
   });
 
-  it('a monoslope at or under 3 degrees is modeled flat, walls included', () => {
+  it('a monoslope at or under 3 degrees keeps its physical wall heights', () => {
     const building = monoslopeRoofBuilding({
       length: 100,
       width: 40,
@@ -114,7 +114,7 @@ describe('computeWallZones — hip and monoslope (wall zones don\'t depend on ro
       highSide: 'lengthFar',
     });
     const total = computeWallZones(building, 'boundingRect').pieces.reduce((s, p) => s + p.area, 0);
-    expect(total).toBeCloseTo(2 * (100 + 40) * 10);
+    expect(total).toBeCloseTo(2 * (100 + 40) * 10 + 140 * 40 * Math.tan(3 * Math.PI / 180));
   });
 });
 
@@ -158,10 +158,10 @@ describe('computeWallZones — gable ends (Fig. 3.2.2e)', () => {
     expect(eaveWall.reduce((s, p) => s + p.area, 0)).toBeCloseTo(60 * 20);
   });
 
-  it('a gable at or under 7 degrees is modeled flat, walls included', () => {
+  it('a gable at or under 7 degrees keeps its physical wall heights', () => {
     const low = gableRoofBuilding({ length: 60, width: 40, eaveHeight: 20, pitchDegrees: 7, ridgeAlong: 'length' });
     const total = computeWallZones(low, 'boundingRect').pieces.reduce((s, p) => s + p.area, 0);
-    expect(total).toBeCloseTo(2 * (60 + 40) * 20);
+    expect(total).toBeCloseTo(2 * (60 + 40) * 20 + 40 * 20 * Math.tan(7 * Math.PI / 180));
   });
 });
 

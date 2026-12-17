@@ -6,7 +6,7 @@ import {
   type WallZoneResult,
   type ZonePiece,
 } from '@zones/engine';
-import { isMonoslopeRoofResult, isSteepRoofResult, type ComputationResult } from './buildModel';
+import { type ComputationResult } from './buildModel';
 import { formatLength, type LengthUnits } from './lengthFormat';
 import type { AnyZoneId } from './zoneColors';
 import { ZONE_LABELS } from './zoneColors';
@@ -545,7 +545,7 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
   };
   const pitchLabel = `${formatFeet(building.roof.pitchDegrees)}° down`;
 
-  if (isSteepRoofResult(roof) && building.roof.ridgeLine) {
+  if (building.roofType === 'gable' && building.roof.pitchDegrees > 0 && building.roof.ridgeLine) {
     const [r0, r1] = building.roof.ridgeLine;
     line(sx(r0[0]), sy(r0[1]), sx(r1[0]), sy(r1[1]), 0.7, 'onZone', [9, 2, 1.5, 2]);
     const { perpExtent } = resolveRidgeGeometry(building);
@@ -561,7 +561,7 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
       arrow(off(0.3), off(0.72), pitchLabel);
     }
   }
-  if (isMonoslopeRoofResult(roof) && building.roof.highEdge) {
+  if (building.roofType === 'monoslope' && building.roof.pitchDegrees > 0 && building.roof.highEdge) {
     const [h0, h1] = building.roof.highEdge;
     const { span } = resolveMonoslopeGeometry(building);
     const len = Math.hypot(h1[0] - h0[0], h1[1] - h0[1]);
@@ -572,6 +572,17 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
     const at: Vec2 = [h0[0] + d[0] * len * 0.3, h0[1] + d[1] * len * 0.3];
     const off = (f: number): Vec2 => [at[0] + p[0] * span * f, at[1] + p[1] * span * f];
     arrow(off(0.3), off(0.7), pitchLabel);
+  }
+
+  if (building.roofType === 'hip' && building.roof.pitchDegrees > 0) {
+    const { x0, y0, x1, y1 } = boundsOf(building.vertices);
+    const inset = Math.min(x1 - x0, y1 - y0) / 2;
+    const hip = (a: Vec2, b: Vec2) =>
+      line(sx(a[0]), sy(a[1]), sx(b[0]), sy(b[1]), 0.7, 'onZone', [9, 2, 1.5, 2]);
+    for (const p of building.vertices) {
+      hip(p, [p[0] === x0 ? x0 + inset : x1 - inset, p[1] === y0 ? y0 + inset : y1 - inset]);
+    }
+    if (Math.abs(x1 - x0 - (y1 - y0)) > TOL) hip([x0 + inset, y0 + inset], [x1 - inset, y1 - inset]);
   }
 
   // --- the wall zones, as bars outside the roof edge ---
@@ -631,7 +642,7 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
     let cy = sy((region.box.y0 + region.box.y1) / 2);
     // A band centred on the ridge would put its number on the ridge line;
     // move it to one side when the band is deep enough to hold it there.
-    if (isSteepRoofResult(roof) && building.roof.ridgeLine) {
+    if (building.roofType === 'gable' && building.roof.pitchDegrees > 0 && building.roof.ridgeLine) {
       const [r0, r1] = building.roof.ridgeLine;
       const clear = size * 0.6 + 3;
       if (Math.abs(r0[1] - r1[1]) < TOL && Math.abs(cy - sy(r0[1])) < clear && h / 2 >= clear + size / 2) {

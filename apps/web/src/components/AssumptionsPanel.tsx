@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   heightRegimeReason,
   isMonoslopeRoofResult,
@@ -12,7 +12,9 @@ import {
 import type { HoverInfo } from '../lib/hoverInfo';
 import { formatLength, lengthUnitsNote, type LengthUnits } from '../lib/lengthFormat';
 import { describeBranch } from '../lib/terms';
-import { computeZoneTables, tablesToTsv, type ZoneTable } from '../lib/zoneDimensions';
+import { downloadText, planDxf, zoneCsv } from '../lib/exchange';
+import { buildPlanSheet } from '../lib/planSheet';
+import { calculationBasis, computeZoneTables, tablesToTsv, type ZoneTable } from '../lib/zoneDimensions';
 import { steppedSections } from '../lib/steppedSections';
 import { ZONE_LABELS, ZONE_DESCRIPTIONS, useZoneColors, type AnyZoneId } from '../lib/zoneColors';
 
@@ -28,7 +30,8 @@ interface Props {
 export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Props) {
   const { roof, walls, step } = result;
   const stepped = isSteppedRoofResult(roof);
-  const tables = computeZoneTables(result, boardSize ?? undefined, units);
+  const tables = useMemo(() => computeZoneTables(result, boardSize ?? undefined, units), [result, boardSize, units]);
+  const basis = calculationBasis(result);
   const len = (feet: number) => formatLength(feet, units);
   const cornerWidth = (w: typeof walls) => `${len(w.a.a)} — ${describeBranch(w.a.governingBranch)}`;
   // Field zones that can't be given a width/length because they don't fill
@@ -254,7 +257,7 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
           )}
         </div>
       ) : (
-        form.parapetHeight > 0 && (
+        result.building.roof.parapetHeight > 0 && (
           <div className="results-note">
             {roof.parapetCreditsCorners
               ? `The ${len(form.parapetHeight)} parapet meets the 3 ft needed for the corner credit (FM 1-28 Table ${isTallRoofResult(roof) ? '3.2.2f' : '3.2.2a'}, note 2), so the corners are shown as Zone 2, not Zone 3.`
@@ -283,10 +286,15 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
         />
       ))}
 
+      <p style={{ fontSize: 12 }}>{basis}</p>
       <div className="results-actions">
         <button type="button" onClick={copyTables}>
           Copy table
         </button>
+        <button type="button" onClick={() => downloadText('wind-zones.csv', zoneCsv(tables, basis), 'text/csv')}>CSV</button>
+        <button type="button" onClick={() => downloadText('wind-zones.dxf', planDxf(buildPlanSheet(result, {
+          mode: 'screen', units, page: { width: 1200, height: 900 },
+        })), 'application/dxf')}>DXF</button>
         <span role="status">
           {copied === 'done'
             ? 'Copied — paste it into a spreadsheet.'

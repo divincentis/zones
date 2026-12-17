@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BuildingForm } from './components/BuildingForm';
 import { PlanView2D } from './components/PlanView2D';
 import { AssumptionsPanel } from './components/AssumptionsPanel';
@@ -6,10 +6,11 @@ import { DisclaimerModal } from './components/DisclaimerModal';
 import { HelpModal } from './components/HelpModal';
 import { ProjectBar } from './components/ProjectBar';
 import { computeZones, type FormState } from './lib/buildModel';
-import type { StandardView, ViewRequest } from './components/Scene3D';
+import type { StandardView, ViewRequest } from './components/CameraRig';
 import type { HoverInfo } from './lib/hoverInfo';
 import type { LengthUnits } from './lib/lengthFormat';
-import type { Project } from './lib/project';
+import { captureView } from './lib/captureView';
+import { checkProject, type Project } from './lib/project';
 import { clearLinkFromAddress, loadInitialProject, writeAutosave } from './lib/projectStorage';
 import { ZONE_LABELS } from './lib/zoneColors';
 import { APP_VERSION } from './version';
@@ -80,7 +81,9 @@ export function App() {
   // Where the building came from is settled once, as the page opens: a
   // followed link, else what was here last time, else the default.
   const [initial] = useState(loadInitialProject);
-  const [form, setForm] = useState<FormState>(initial.project.form);
+  const [building, setBuilding] = useState<FormState>(initial.project.form);
+  const [title, setTitle] = useState(initial.project.form.projectName);
+  const form = useMemo(() => building.projectName === title ? building : { ...building, projectName: title }, [building, title]);
   const [view, setView] = useState<ViewMode>('3d');
   const [panel, setPanel] = useState<Panel>('view');
   const [hovered, setHovered] = useState<HoverInfo | null>(null);
@@ -102,24 +105,43 @@ export function App() {
   const [viewRequest, setViewRequest] = useState<ViewRequest>({ view: 'corner', id: 0 });
   const lookFrom = (next: StandardView) => setViewRequest((last) => ({ view: next, id: last.id + 1 }));
 
-  const outcome = useMemo(() => computeZones(form, boardSize ?? undefined), [form, boardSize]);
-
+  // A name edit changes the report title but leaves every coordinate intact.
+  const outcome = useMemo(() => computeZones(building, boardSize ?? undefined), [building, boardSize]);
+  const project = useMemo(() => ({ form, boardSize, units }), [form, boardSize, units]);
+  const checkpoint = useRef<Project | undefined>(initial.project);
+  const lastSaved = useRef(initial.project);
+  const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {
-    if (initial.hadLink) clearLinkFromAddress();
-  }, [initial]);
+    const previous = lastSaved.current;
+    if (previous.form === form && previous.units === units && previous.boardSize === boardSize) return;
+    if (!checkProject(project).ok) return;
+    const flush = () => {
+      if (lastSaved.current === project) return;
+      const saved = writeAutosave(project, checkpoint.current);
+      setSaveFailed(!saved);
+      if (saved) {
+        lastSaved.current = project;
+        checkpoint.current = undefined;
+        if (initial.hadLink && window.location.hash) clearLinkFromAddress();
+      }
+    };
+    const timer = window.setTimeout(flush, 300);
+    const hide = () => { if (document.hidden) flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, [project, initial]);
 
-  // Kept in the browser as it is typed, so a reload or a closed tab loses
-  // nothing. A short wait, so a number being typed is written once, not once
-  // a digit.
-  useEffect(() => {
-    const timer = window.setTimeout(() => writeAutosave({ form, boardSize, units }), 300);
-    return () => window.clearTimeout(timer);
-  }, [form, boardSize, units]);
-
-  const openProject = (project: Project) => {
-    setForm(project.form);
-    setBoardSize(project.boardSize);
-    setUnits(project.units);
+  const openProject = (next: Project) => {
+    checkpoint.current = project;
+    setBuilding(next.form);
+    setTitle(next.form.projectName);
+    setBoardSize(next.boardSize);
+    setUnits(next.units);
   };
 
   // F1 is blocked rather than bound, as on every zbCAD tool: an accidental press
@@ -134,17 +156,18 @@ export function App() {
   }, []);
 
   // Its area is stale the moment the building changes.
-  useEffect(() => setTouched(null), [outcome]);
+  useEffect(() => { setTouched(null); setHovered(null); }, [outcome, units]);
 
   // The PDF writer is the other heavy piece, wanted only when asked for.
   const exportPdf = async () => {
     if (!outcome.ok) return;
     setExporting('working');
     try {
+      const snapshot = view === '3d' && canvasEl ? captureView(canvasEl) : null;
       const { exportZonePdf } = await import('./lib/pdfExport');
       // From the 3D view the PDF leads with that view as framed; from the
       // plan there is no framed view, so it leads with the plan.
-      exportZonePdf(view === '3d' ? canvasEl : null, outcome.result, form, boardSize ?? undefined, units, APP_VERSION);
+      exportZonePdf(snapshot, outcome.result, form, boardSize ?? undefined, units, APP_VERSION);
       setExporting('done');
     } catch {
       setExporting('failed');
@@ -177,10 +200,12 @@ export function App() {
         <div style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 10px', minHeight: 15 }}>
           {form.projectName.trim()}
         </div>
-        <ProjectBar project={{ form, boardSize, units }} onOpen={openProject} initialNotice={initial.notice} />
+        <ProjectBar project={project} onOpen={openProject} initialNotice={initial.notice} />
+        {saveFailed && <p role="alert">Autosave failed. Save a file before leaving.</p>}
         <BuildingForm
           form={form}
-          onChange={setForm}
+          onChange={setBuilding}
+          onNameChange={setTitle}
           boardSize={boardSize}
           onBoardSizeChange={setBoardSize}
           units={units}

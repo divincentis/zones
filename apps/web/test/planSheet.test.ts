@@ -183,8 +183,9 @@ describe('plan sheet — what each roof type adds', () => {
     expect(lines(BUILDINGS.flatWithOverhangAndParapet!).filter((l) => l.dash)).toHaveLength(4);
   });
 
-  it('a gable under 7 degrees is drawn as the flat roof it is zoned as', () => {
-    expect(lines({ roofType: 'gable', pitchDegrees: 5 }).some((l) => l.dash)).toBe(false);
+  it('a low-slope gable keeps its ridge while a zero pitch has none', () => {
+    expect(lines({ roofType: 'gable', pitchDegrees: 5 }).some((l) => l.dash)).toBe(true);
+    expect(lines({ roofType: 'gable', pitchDegrees: 0 }).some((l) => l.dash)).toBe(false);
   });
 
   it('a stepped building draws the step, as long as the shared wall', () => {
