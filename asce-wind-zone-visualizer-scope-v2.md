@@ -1,3 +1,5 @@
+> Superseded by [the transition specification](docs/transition.md) and [rule register](docs/source-register.md). Historical assumptions below are preserved for context.
+
 # ASCE 7-22 Wind Zone Visualizer — Engineering Scope & Roadmap
 
 **Revision 2** — geometry-only scope. Pressure calculation and external hazard APIs deferred.

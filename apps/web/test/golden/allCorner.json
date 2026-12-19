@@ -1,0 +1,297 @@
+{
+  "file": {
+    "app": "zbcad-wind-zones",
+    "version": 1,
+    "form": {
+      "projectName": "",
+      "length": 10,
+      "width": 10,
+      "eaveHeight": 30,
+      "parapetHeight": 0,
+      "overhangDepth": 0,
+      "aBasis": "boundingRect",
+      "roofType": "flat",
+      "pitchDegrees": 20,
+      "ridgeAlong": "length",
+      "monoslopeHighSide": "lengthFar",
+      "stepEnabled": false,
+      "stepEdge": "widthFar",
+      "stepDepth": 70,
+      "stepSpan": 50,
+      "stepOffset": 0,
+      "stepEaveHeight": 40,
+      "stepParapetHeight": 0
+    },
+    "boardSize": null,
+    "units": "decimal"
+  },
+  "link": "v=1&length=10&width=10&eaveHeight=30&units=decimal",
+  "method": "FM Global 1-28 Fig 3.2.2a",
+  "regime": {
+    "regime": "lowRise",
+    "h": 30,
+    "w": 10,
+    "clause": "h<=60"
+  },
+  "credit": false,
+  "roof": [
+    [
+      "3",
+      null,
+      25,
+      0,
+      0,
+      5,
+      0,
+      5,
+      5,
+      0,
+      5
+    ],
+    [
+      "3",
+      null,
+      25,
+      5,
+      0,
+      10,
+      0,
+      10,
+      5,
+      5,
+      5
+    ],
+    [
+      "3",
+      null,
+      25,
+      5,
+      5,
+      10,
+      5,
+      10,
+      10,
+      5,
+      10
+    ],
+    [
+      "3",
+      null,
+      25,
+      0,
+      5,
+      5,
+      5,
+      5,
+      10,
+      0,
+      10
+    ]
+  ],
+  "walls": [
+    [
+      "5",
+      0,
+      0,
+      3,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      90
+    ],
+    [
+      "4",
+      0,
+      3,
+      7,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      120
+    ],
+    [
+      "5",
+      0,
+      7,
+      10,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      90
+    ],
+    [
+      "5",
+      1,
+      0,
+      3,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      90
+    ],
+    [
+      "4",
+      1,
+      3,
+      7,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      120
+    ],
+    [
+      "5",
+      1,
+      7,
+      10,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      90
+    ],
+    [
+      "5",
+      2,
+      0,
+      3,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      90
+    ],
+    [
+      "4",
+      2,
+      3,
+      7,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      120
+    ],
+    [
+      "5",
+      2,
+      7,
+      10,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      90
+    ],
+    [
+      "5",
+      3,
+      0,
+      3,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      90
+    ],
+    [
+      "4",
+      3,
+      3,
+      7,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      120
+    ],
+    [
+      "5",
+      3,
+      7,
+      10,
+      0,
+      0,
+      30,
+      30,
+      0,
+      30,
+      90
+    ]
+  ],
+  "tables": [
+    {
+      "title": "Zone areas",
+      "zones": [
+        {
+          "zoneId": "3",
+          "area": 100,
+          "rows": [
+            {
+              "label": "Leg width",
+              "formula": "0.2h",
+              "value": "5.00 ft"
+            },
+            {
+              "label": "Leg length",
+              "formula": "0.6h",
+              "value": "5.00 ft"
+            }
+          ]
+        },
+        {
+          "zoneId": "4",
+          "area": 480,
+          "rows": []
+        },
+        {
+          "zoneId": "5",
+          "area": 720,
+          "rows": [
+            {
+              "label": "Width",
+              "formula": "a",
+              "value": "3.00 ft"
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "roof": 100,
+        "walls": 1200
+      }
+    }
+  ],
+  "chains": {
+    "x": [],
+    "y": []
+  },
+  "pdfPages": 2
+}
