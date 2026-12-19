@@ -192,7 +192,9 @@ export function analyzeBuilding(
     );
     if (h > 60 && h < 90 && h <= w && building.roofType === 'flat')
       warnings.push(
-        'Between 60 and 90 ft with h/w ≤ 1, FM uses height bands. This ASCE method uses a above 60 ft.'
+        asce
+          ? 'Between 60 and 90 ft with h/w ≤ 1, FM 1-28 would use height-based bands here. The ASCE alternative below 90 ft is disabled, so the a-based layout applies.'
+          : 'Between 60 and 90 ft with h/w ≤ 1, FM 1-28 uses height-based bands. ASCE 7-22 in this tool uses the a-based layout above 60 ft.'
       );
   }
   if (asce && building.roofType !== 'flat')

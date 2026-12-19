@@ -2,7 +2,7 @@ import { it, expect } from 'vitest';
 import { rectangleMeasures, type Basis, type LayoutResult } from '@zones/engine';
 import { computeZones, type FormState } from '../src/lib/buildModel';
 import { formWith } from './fixtures';
-import { comparisonRows, computeZoneTables, tablesToTsv } from '../src/lib/zoneDimensions';
+import { calculationBasis, reportNotes, comparisonRows, computeZoneTables, tablesToTsv } from '../src/lib/zoneDimensions';
 
 function analyze(
   length: number,
@@ -133,7 +133,7 @@ it('ASCE22-G01 and S01 reject unsupported geometry without substitution', () => 
 
 import { zoneLoops } from '../src/lib/zoneLoops';
 import { buildPlanSheet } from '../src/lib/planSheet';
-import { planDxf } from '../src/lib/exchange';
+import { planDxf, zoneCsv } from '../src/lib/exchange';
 it('exports closed merged loops with distinct layers and basis', () => {
   const dxf = planDxf(buildPlanSheet(analyze(600, 1000, 30, 4), { mode: 'screen', units: 'decimal' }));
   expect(dxf).toContain('ASCE 7-22');
@@ -183,3 +183,21 @@ it('FM128-P01 requires both sections and never transfers to ASCE22-P01', () => {
     );
   }
 });
+
+for (const basis of ['fm1-28', 'asce7-22'] as const)
+  it(basis + ' identifies the selected 60–90 ft method in notes and exports', () => {
+    const r = analyze(80, 200, 70, undefined, basis);
+    const fm = basis === 'fm1-28';
+    const crossReference = fm
+      ? 'ASCE 7-22 in this tool uses the a-based layout above 60 ft.'
+      : 'FM 1-28 would use height-based bands here.';
+    const notes = reportNotes(r);
+    const stamp = calculationBasis(r);
+    const csv = zoneCsv(computeZoneTables(r, undefined, 'decimal'), [stamp, ...notes].join(' '));
+    expect(r.reference.warnings[0]).toMatch(/^Between /);
+    expect(notes.join(' ')).toContain(crossReference);
+    expect(csv).toContain(crossReference);
+    expect([stamp, ...notes, csv].join(' ').replaceAll(crossReference, '')).not.toMatch(
+      fm ? /ASCE/i : /FM|3[.]2[.]2/i
+    );
+  });
