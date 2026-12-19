@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { BUILDINGS, formWith, zonesFor } from './fixtures';
 import { buildPlanSheet } from '../src/lib/planSheet';
 import { computeZoneTables } from '../src/lib/zoneDimensions';
-import { projectToFragment, serializeProject } from '../src/lib/project';
+import { parseProject, projectFromFragment } from '../src/lib/project';
 import { buildZonePdf } from '../src/lib/pdfExport';
 
 const cases = {
@@ -21,7 +21,7 @@ const cases = {
 function capture(name: string, input: Parameters<typeof formWith>[0]) {
   const board = name === 'board4' ? 4 : name === 'board8' ? 8 : undefined;
   const form = formWith(input);
-  const project = { form, boardSize: board ?? null, units: 'decimal' as const };
+
   const r = zonesFor(input, board);
   const roof = r.roof;
   const tables = computeZoneTables(r, board, 'decimal');
@@ -37,8 +37,8 @@ function capture(name: string, input: Parameters<typeof formWith>[0]) {
     version: '2026-12-17.1',
   });
   return {
-    file: JSON.parse(serializeProject(project)),
-    link: projectToFragment(project),
+    form,
+    board: board ?? null,
     method: roof.source,
     regime: 'regime' in roof ? roof.regime : null,
     credit: 'parapetCreditsCorners' in roof && roof.parapetCreditsCorners,
@@ -55,10 +55,21 @@ for (const [name, input] of Object.entries(cases))
       JSON.stringify(capture(name, input), (_, v) => (typeof v === 'number' ? Number(v.toFixed(8)) : v))
     );
     const expected = JSON.parse(readFileSync(new URL('./golden/' + name + '.json', import.meta.url), 'utf8'));
+    // V1 files and links must still read as the original FM inputs.
+    for (const read of [parseProject(JSON.stringify(expected.file)), projectFromFragment(expected.link)]) {
+      expect(read).toMatchObject({
+        ok: true,
+        project: { form: actual.form, boardSize: actual.board, units: 'decimal' },
+      });
+    }
+    delete expected.file;
+    delete expected.link;
+    delete actual.form;
+    delete actual.board;
     const corrections = JSON.parse(readFileSync(new URL('./fm-corrections.json', import.meta.url), 'utf8'));
     for (const [path, replacement] of corrections[name] ?? []) {
       let target = expected;
-      for (const key of path.slice(0,-1)) target = target[key];
+      for (const key of path.slice(0, -1)) target = target[key];
       target[path.at(-1)] = replacement;
     }
     expect(actual).toEqual(expected);

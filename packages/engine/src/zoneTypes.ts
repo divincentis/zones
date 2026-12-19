@@ -43,4 +43,7 @@ export function isDegenerateRect(min1: number, max1: number, min2: number, max2:
  * identical function to render matching dimension labels) — one
  * implementation so the two can never disagree on what "rounded" means.
  */
-export const roundUpToBoard = (n: number, boardSize: number): number => Math.ceil(n / boardSize) * boardSize;
+export const roundUpToBoard = (n: number, boardSize: number): number => {
+  const count = n / boardSize;
+  return Math.ceil(count - 4 * Number.EPSILON * count) * boardSize;
+};

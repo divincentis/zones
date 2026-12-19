@@ -38,15 +38,16 @@ export function importFootprint(text: string): ProjectCheck {
   }
 }
 
-export function zoneCsv(tables: ZoneTable[], basis: string): string {
+export function zoneCsv(tables: ZoneTable[], basis: string, comparison: string[][] = []): string {
   const rows = [['Section', 'Elevation (ft)', 'Zone', 'Area (sq ft)', 'Basis']];
   for (const t of tables) {
     const add = (name: string, area: number) =>
       rows.push([t.title, String(t.elevation ?? ''), name, area.toFixed(4), basis]);
     for (const zone of t.zones) add(ZONE_LABELS[zone.zoneId], zone.area);
     add('Roof total', t.totals.roof);
-    add('Wall total', t.totals.walls);
+    if (t.totals.walls) add('Wall total', t.totals.walls);
   }
+  if (comparison.length) rows.push([], ...comparison);
   return (
     rows.map((row) => row.map((cell) => '"' + cell.replaceAll('"', '""') + '"').join(',')).join('\r\n') + '\r\n'
   );

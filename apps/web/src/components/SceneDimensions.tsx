@@ -705,7 +705,7 @@ function WallCornerDimensions({
                 color={RED}
               />
             )}
-            <CornerLabel position={at(labelPos)} color={RED} text={`a = ${formatLength(walls.a.a, units)}`} />
+            <CornerLabel position={at(labelPos)} color={RED} text={`a = ${formatLength(walls.a!.a, units)}`} />
           </group>
         );
       })}
@@ -860,7 +860,7 @@ export function SceneDimensions({
             boardSize={boardSize}
           />
         )}
-        <WallCornerDimensions building={building} walls={walls} maxSpan={maxSpan} facing={facing} />
+        {walls.a && <WallCornerDimensions building={building} walls={walls} maxSpan={maxSpan} facing={facing} />}
         {step && (
           <WallCornerDimensions building={step.upper} walls={step.upperWalls} maxSpan={maxSpan} facing={facing} />
         )}

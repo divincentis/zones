@@ -3,7 +3,7 @@ import {
   resolveRidgeGeometry,
   type FootprintNode,
   type Vec2,
-  type WallZoneResult,
+
   type ZonePiece,
 } from '@zones/engine';
 import { type ComputationResult } from './buildModel';
@@ -447,7 +447,7 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
   ) => prims.push({ kind: 'text', x, y, text: value, size, anchor, role, ...extra });
 
   // --- scale and placement ---
-  const sections: Array<{ node: FootprintNode; walls: WallZoneResult }> = step
+  const sections: Array<{ node: FootprintNode; walls: ComputationResult['walls'] }> = step
     ? [
         { node: building, walls },
         { node: step.upper, walls: step.upperWalls },
@@ -827,6 +827,7 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
         ['Roof total', table.totals.roof],
         ['Wall total', table.totals.walls],
       ] as const) {
+        if(label==='Wall total'&&!area)continue;
         y += 7;
         text(x0, y, label, 8, 'start', 'ink');
         text(x1, y, `${area.toFixed(1)} ft²`, 8, 'end', 'ink');

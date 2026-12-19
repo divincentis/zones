@@ -24,6 +24,7 @@ export interface RoofPlane {
   overhangDepth: number;
   /** 0 if none. */
   parapetHeight: number;
+  parapet?: { heightFt: number; continuous: boolean };
 }
 
 export interface FootprintNode {

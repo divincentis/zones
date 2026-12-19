@@ -30,7 +30,7 @@ export const LOW_RISE_MAX_HEIGHT_FT = 60;
 export const TALL_MIN_HEIGHT_FT = 90;
 
 /** The clause of the two figure captions that decided the regime — for reporting. */
-export type HeightRegimeClause = 'h<=60' | 'h<90, h/w<=1' | 'h>60, h/w>1' | 'h>=90';
+export type HeightRegimeClause = 'h<=60' | 'h<90, h/w<=1' | 'h>60, h/w>1' | 'h>=90' | 'ASCE h>60';
 
 export interface HeightRegimeResult {
   regime: HeightRegime;

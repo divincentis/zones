@@ -1,5 +1,5 @@
 import type { ABasis, FootprintNode } from './types.js';
-import { leastHorizontalDimension, localRectToWorld, rectFrame } from './geometry.js';
+import { localRectToWorld, rectFrame } from './geometry.js';
 import { meanRoofHeight } from './meanRoofHeight.js';
 import { heightRegime, type HeightRegimeResult } from './heightRegime.js';
 import { isDegenerateRect, rectArea, roundUpToBoard, type ZonePiece } from './zoneTypes.js';
@@ -58,7 +58,7 @@ export interface LowSlopeRoofZoneResult {
   /** Always 'lowRise' here — carried so callers can report which clause of the height limit was met. */
   regime: HeightRegimeResult;
   kind: 'lowSlope';
-  source: 'FM Global 1-28 Fig 3.2.2a';
+  source: 'FM Global 1-28 Fig 3.2.2a' | 'ASCE 7-22 Fig 30.3-2A';
 }
 
 interface Bounds {
@@ -85,7 +85,7 @@ export function computeLowSlopeRoofZones(
    * match what actually gets ordered/built rather than the raw h-derived
    * minimum. Purely a geometry-construction detail: the returned `dEdge` /
    * `dInterior` / `legWidth` stay the exact nominal (pre-rounding) values,
-   * since `wideThreshold`/`hasZone1Prime` — a real engineering question, not
+   * since `wideThreshold`/`zone1PrimeEligible` — a real engineering question, not
    * a takeoff one — must not shift with board size. Omit (or 0) for exact
    * geometry.
    */
@@ -106,6 +106,16 @@ export function computeLowSlopeRoofZones(
     );
   }
 
+  return partitionLow(node, regime, 'FM Global 1-28 Fig 3.2.2a', boardSize);
+}
+
+// Geometry only. The standards have separate applicability checks.
+export function partitionLow(
+  node: FootprintNode,
+  regime: HeightRegimeResult,
+  source: LowSlopeRoofZoneResult['source'],
+  boardSize?: number
+): LowSlopeRoofZoneResult {
   const wallFrame = rectFrame(node.vertices);
   const overhang = node.roof.overhangDepth;
   const roofLength = wallFrame.length + 2 * overhang;
@@ -212,7 +222,7 @@ export function computeLowSlopeRoofZones(
 
   // --- Zone 1 / Zone 1' ---
   const insetD1: Bounds = { xMin: dX, xMax: roofLength - dX, yMin: dY, yMax: roofWidth - dY };
-  const lMin = leastHorizontalDimension(node.vertices, aBasis);
+  const lMin = regime.w;
   const hasZone1Prime = lMin > wideThreshold && !isDegenerate(insetD1);
 
   if (!isDegenerate(insetD1)) {
@@ -247,12 +257,12 @@ export function computeLowSlopeRoofZones(
     legWidth: nominalLegWidth,
     wideThreshold,
     zone1PrimeEligible: lMin > wideThreshold,
-    hasZone1Prime: pieces.some(p=>p.zoneId==="1'"),
+    hasZone1Prime: pieces.some((p) => p.zoneId === "1'"),
     roofLength,
     roofWidth,
     parapetCreditsCorners,
     regime,
     kind: 'lowSlope',
-    source: 'FM Global 1-28 Fig 3.2.2a',
+    source,
   };
 }

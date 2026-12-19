@@ -1,5 +1,6 @@
 import {
   analyzeBuilding,
+  type AnalysisOptions,
   type RoofZoneResult,
   type ComputationResult,
   type FootprintNode,
@@ -12,6 +13,7 @@ import {
 } from '@zones/engine';
 import { formatLength, type LengthUnits } from './lengthFormat';
 
+import { APP_VERSION } from '../version';
 import { checkProject } from './project';
 import type { FormState } from './form';
 export * from './form';
@@ -96,6 +98,7 @@ export function buildFootprint(form: FormState): FootprintNode {
       pitchDegrees: 0,
       overhangDepth: form.overhangDepth,
       parapetHeight: form.parapetHeight,
+      parapet: { heightFt: form.parapetHeight, continuous: form.parapetContinuous },
     },
   };
 }
@@ -148,6 +151,7 @@ export function buildStepSection(form: FormState): FootprintNode {
       // figure shows one at an abutment), so never pass the primary's through.
       overhangDepth: 0,
       parapetHeight: form.stepParapetHeight,
+      parapet: { heightFt: form.stepParapetHeight, continuous: form.stepParapetContinuous },
     },
   };
 }
@@ -172,6 +176,8 @@ export function heightRegimeReason(regime: HeightRegimeResult, units: LengthUnit
   const h = `h is ${formatLength(regime.h, units)}`;
   const ratio = `h/w is ${(regime.h / regime.w).toFixed(2)}`;
   switch (regime.clause) {
+    case 'ASCE h>60':
+      return h + ', above 60 ft';
     case 'h<=60':
       return `${h}, within 60 ft`;
     case 'h<90, h/w<=1':
@@ -192,20 +198,36 @@ export function isTallRoofResult(roof: RoofZoneResult): roof is TallRoofZoneResu
   return roof.kind === 'tall';
 }
 
-export type ComputationOutcome =
-  | { ok: true; result: ComputationResult }
-  | { ok: false; error: string };
+export type ComputationOutcome = { ok: true; result: ComputationResult } | { ok: false; error: string };
 
-export function computeZones(form: FormState, boardSize?: number): ComputationOutcome {
+export function computeZones(
+  form: FormState,
+  boardSize?: number,
+  options: AnalysisOptions = { basis: 'fm1-28' }
+): ComputationOutcome {
   try {
     if (form.pitchDegrees < 0) return { ok: false, error: 'Roof pitch must be at least 0°.' };
     const checked = checkProject({ form, boardSize });
     if (!checked.ok) return { ok: false, error: checked.error };
     const structures = [buildFootprint(form)];
     if (form.stepEnabled) structures.push(buildStepSection(form));
-    return { ok: true, result: analyzeBuilding({ structures, aBasis: form.aBasis }, boardSize) };
+    return {
+      ok: true,
+      result: analyzeBuilding(
+        { structures, aBasis: form.aBasis },
+        {
+          applicationVersion: APP_VERSION,
+          applyParapetTreatment: form.applyParapetTreatment,
+          boardSizeFt: boardSize,
+          ...options,
+        }
+      ),
+    };
   } catch (err) {
-    return { ok: false, error: explainFailure(form, err) };
+    return {
+      ok: false,
+      error: err instanceof Error && err.message.startsWith('ASCE') ? err.message : explainFailure(form, err),
+    };
   }
 }
 
@@ -245,12 +267,12 @@ export function explainFailure(form: FormState, err: unknown): string {
     if (form.roofType !== 'flat' && pitch >= 90) return 'A roof pitch has to be less than 90°.';
     if (form.roofType === 'hip' && pitch > 7) {
       return (
-        'Hip roofs steeper than 7° can\'t be zoned: FM Global 1-28 has no figure for them. ' +
+        "Hip roofs steeper than 7° can't be zoned: FM Global 1-28 has no figure for them. " +
         'At 7° or less a hip roof is zoned as low-slope, or choose Gable to see a pitched roof of the same size.'
       );
     }
     if (form.roofType === 'monoslope' && pitch > 30) {
-      return 'Monoslope roofs steeper than 30° can\'t be zoned: FM Global 1-28\'s figures for them stop at 30°.';
+      return "Monoslope roofs steeper than 30° can't be zoned: FM Global 1-28's figures for them stop at 30°.";
     }
   }
 

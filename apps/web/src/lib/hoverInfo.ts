@@ -2,7 +2,13 @@ import type { AnyZoneId } from './zoneColors';
 import type { ComputationResult } from './buildModel';
 import { describeBranch } from './terms';
 import { formatLength, type LengthUnits } from './lengthFormat';
-import { isMonoslopeRoofResult, isSteepRoofResult, isSteppedRoofResult, isTallRoofResult, pitchBandLabel } from './buildModel';
+import {
+  isMonoslopeRoofResult,
+  isSteepRoofResult,
+  isSteppedRoofResult,
+  isTallRoofResult,
+  pitchBandLabel,
+} from './buildModel';
 
 export interface HoverInfo {
   zoneId: AnyZoneId;
@@ -78,16 +84,17 @@ export function describeRoofHover(
         .join('; ')
     );
     if (zoneId === '2' && roof.parapetCreditsCorners) {
-      parts.push('includes corner areas credited from Zone 3 (parapet >= 3 ft on both sections, Table 3.2.2a note 2)');
+      parts.push(
+        'includes corner areas credited from Zone 3 (parapet >= 3 ft on both sections, Table 3.2.2a note 2)'
+      );
     }
     if (zoneId === '1' || zoneId === "1'") {
       parts.push(
         roof.regions
-          .map(
-            (r) =>
-              r.regime.regime === 'tall'
-                ? `${r.role}: no Zone 1' on a tall roof (Fig. 3.2.2f)`
-                : `${r.role}: Zone 1' ${r.hasZone1Prime ? 'applies' : 'does not apply'} (least plan dimension ${len(r.lMin)} against 2.4h = ${len(r.wideThreshold)})`
+          .map((r) =>
+            r.regime.regime === 'tall'
+              ? `${r.role}: no Zone 1' on a tall roof (Fig. 3.2.2f)`
+              : `${r.role}: Zone 1' ${r.hasZone1Prime ? 'applies' : 'does not apply'} (least plan dimension ${len(r.lMin)} against 2.4h = ${len(r.wideThreshold)})`
           )
           .join('; ')
       );
@@ -116,7 +123,7 @@ export function describeRoofHover(
     return { zoneId, source: 'roof', area, note: parts.join(' · ') };
   }
 
-  const parts = [`h = ${len(roof.h)}`];
+  const parts = [roof.source, `h = ${len(roof.h)}`];
   if (zoneId === '2' || zoneId === '3') {
     parts.push(`nominal edge band = 0.6h = ${len(roof.dEdge)}`);
   }
@@ -128,7 +135,9 @@ export function describeRoofHover(
     parts.push(
       roof.hasZone1Prime
         ? `Zone 1' applies (least plan dimension over 2.4h = ${len(roof.wideThreshold)})`
-        : roof.zone1PrimeEligible ? "Zone 1' removed by rounding" : "Zone 1' absent"
+        : roof.zone1PrimeEligible
+          ? "Zone 1' removed by rounding"
+          : "Zone 1' absent"
     );
   }
   return { zoneId, source: 'roof', area, note: parts.join(' · ') };
@@ -143,6 +152,7 @@ export function describeWallHover(
   sectionLabel?: string
 ): HoverInfo {
   const len = (feet: number) => formatLength(feet, units);
+  if (!walls.a) throw new Error('Wall zones unavailable');
   const a = `a = ${len(walls.a.a)} (${describeBranch(walls.a.governingBranch)}) · ${walls.source}`;
   return {
     zoneId,

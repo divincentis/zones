@@ -178,7 +178,7 @@ export function tablesToTsv(tables: ZoneTable[]): string {
       for (const row of entry.rows) rows.push(['', '', row.label, row.formula ?? '', row.value]);
     }
     rows.push(['Roof total', table.totals.roof.toFixed(1)]);
-    rows.push(['Wall total', table.totals.walls.toFixed(1)]);
+    if (table.totals.walls) rows.push(['Wall total', table.totals.walls.toFixed(1)]);
   }
   return rows.map((row) => row.join('\t')).join('\n') + '\n';
 }
@@ -264,7 +264,9 @@ function roofZoneDimensions(
   const m = rectangleMeasures(roof, boardSize);
   const tall = isTallRoofResult(roof);
   const shown = (value: number, nominal: number) =>
-    boardSize && value > nominal ? fmtWidth(nominal, boardSize, units) : fmt(value, units);
+    boardSize && value > nominal && value === roundUpToBoard(nominal, boardSize)
+      ? fmtWidth(nominal, boardSize, units)
+      : fmt(value, units);
   if (m.zone3 && m.zone2) {
     out['3'] = [{ label: 'Leg width', formula: tall ? 'a' : '0.2h', value: shown(m.strip, m.thickness.nominal) }];
     if (m.layout !== 'Continuous corner perimeter') {
@@ -377,14 +379,14 @@ function addWallDimensions(
   walls: ComputationResult['walls'],
   units: LengthUnits
 ): void {
-  if (walls.pieces.some((p) => p.zoneId === '5')) {
+  if (walls.a && walls.pieces.some((p) => p.zoneId === '5')) {
     (out['5'] ??= []).push({ label: 'Width', formula: 'a', value: fmt(walls.a.a, units) });
   }
 }
 
 export function calculationBasis(result: ComputationResult): string {
   const walls = [...new Set([result.walls.source, result.step?.upperWalls.source].filter(Boolean))];
-  return `${result.reference.standard} (${result.reference.revision} revision). Roof — ${result.roof.source}. Walls — ${walls.join(', ')}.`;
+  return `${result.reference.standard} (${result.reference.revision} revision). Roof — ${result.roof.source}. Walls — ${walls.join(', ')}. ${result.layout}${result.boardSizeFt ? ' (' + result.boardSizeFt + ' ft boards)' : ''}. Engine ${result.reference.engineVersion} · App ${result.reference.applicationVersion ?? 'standalone'} · ${result.reference.verificationStatus} · ${result.reference.ruleIds.join(', ')}.`;
 }
 
 export function layoutDescription(result: ComputationResult, board: number | undefined, units: LengthUnits) {
@@ -418,4 +420,39 @@ export function layoutDescription(result: ComputationResult, board: number | und
     default:
       return m.layout;
   }
+}
+
+export function comparisonRows(r: ComputationResult, units: LengthUnits): string[][] {
+  const exact = computeZoneTables({ ...r, ...r.exact }, undefined, units);
+  const rounded = r.rounded ? computeZoneTables({ ...r, ...r.rounded }, r.boardSizeFt, units) : undefined;
+  if (!rounded && !r.treatment.applied) return [];
+  return exact.flatMap((a, i) => {
+    const b = rounded?.[i];
+    const rows = [[a.title + ' (ft²)', 'Exact', ...(b ? ['Rounded', 'Change'] : [])]];
+    function add(label: string, x: number, y: number) {
+      rows.push([label, x.toFixed(2), ...(b ? [y.toFixed(2), (y - x).toFixed(2)] : [])]);
+    }
+    const area = (table: ZoneTable | undefined, id: string) =>
+      table?.zones.find((z) => z.zoneId === id)?.area ?? 0;
+    for (const id of new Set([...a.zones, ...(b?.zones ?? [])].map((z) => z.zoneId)))
+      add(ZONE_LABELS[id], area(a, id), area(b, id));
+    add('Roof total', a.totals.roof, b?.totals.roof ?? 0);
+    if (a.totals.walls) add('Wall total', a.totals.walls, b?.totals.walls ?? 0);
+    if (r.treatment.applied)
+      add('Zone 2 treatment (2 + 3)', area(a, '2') + area(a, '3'), area(b, '2') + area(b, '3'));
+    return rows;
+  });
+}
+export function reportNotes(r: ComputationResult) {
+  return [
+    ...r.reference.assumptions,
+    ...r.reference.warnings,
+    ...(r.rounded
+      ? [
+          'Roof boundaries round up independently to ' +
+            r.boardSizeFt +
+            ' ft boards before clipping. Wall strips stay exact.',
+        ]
+      : []),
+  ];
 }

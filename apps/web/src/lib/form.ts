@@ -11,6 +11,8 @@ export interface FormState {
   width: number;
   eaveHeight: number;
   parapetHeight: number;
+  applyParapetTreatment:boolean;
+  parapetContinuous:boolean;
   overhangDepth: number;
   aBasis: ABasis;
   roofType: RoofType;
@@ -28,6 +30,7 @@ export interface FormState {
   stepOffset: number;
   stepEaveHeight: number;
   stepParapetHeight: number;
+  stepParapetContinuous:boolean;
 }
 
 export const V1_FORM_DEFAULTS: FormState = {
@@ -36,6 +39,8 @@ export const V1_FORM_DEFAULTS: FormState = {
   width: 80,
   eaveHeight: 22,
   parapetHeight: 0,
+  applyParapetTreatment:false,
+  parapetContinuous:false,
   overhangDepth: 0,
   aBasis: 'boundingRect',
   roofType: 'flat',
@@ -49,6 +54,7 @@ export const V1_FORM_DEFAULTS: FormState = {
   stepOffset: 0,
   stepEaveHeight: 40,
   stepParapetHeight: 0,
+  stepParapetContinuous:false,
 };
 
 // Keep v1 immutable when changing the defaults for new buildings.

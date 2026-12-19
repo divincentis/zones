@@ -53,7 +53,7 @@ export interface TallRoofZoneResult {
   parapetCreditsCorners: boolean;
   regime: HeightRegimeResult;
   kind: 'tall';
-  source: 'FM Global 1-28 Fig 3.2.2f';
+  source: 'FM Global 1-28 Fig 3.2.2f' | 'ASCE 7-22 Fig 30.4-1';
 }
 
 export function computeTallRoofZones(
@@ -77,6 +77,16 @@ export function computeTallRoofZones(
     );
   }
 
+  return partitionTall(node, regime, 'FM Global 1-28 Fig 3.2.2f', boardSize);
+}
+
+// Geometry only. The standards have separate applicability checks.
+export function partitionTall(
+  node: FootprintNode,
+  regime: HeightRegimeResult,
+  source: TallRoofZoneResult['source'],
+  boardSize?: number
+): TallRoofZoneResult {
   const wallFrame = rectFrame(node.vertices);
   const overhang = node.roof.overhangDepth;
   const roofLength = wallFrame.length + 2 * overhang;
@@ -93,6 +103,7 @@ export function computeTallRoofZones(
 
   const lMin = regime.w;
   const tenPercentL = 0.1 * lMin;
+  // ASCE22-R03 and FM128-R02 agree here. Do not use the capped wall formula.
   const a = Math.max(tenPercentL, 3);
   const cornerLeg = 2 * a;
 
@@ -122,7 +133,8 @@ export function computeTallRoofZones(
   // --- Zone 3 corners: one leg along each edge, both inside the band ---
   for (const farX of [false, true]) {
     for (const farY of [false, true]) {
-      const x = (lo: number, hi: number): [number, number] => (farX ? [roofLength - hi, roofLength - lo] : [lo, hi]);
+      const x = (lo: number, hi: number): [number, number] =>
+        farX ? [roofLength - hi, roofLength - lo] : [lo, hi];
       const y = (lo: number, hi: number): [number, number] => (farY ? [roofWidth - hi, roofWidth - lo] : [lo, hi]);
       // Leg along the X edge, full length; then the leg along the Y edge,
       // starting where the first one's thickness ends.
@@ -151,6 +163,6 @@ export function computeTallRoofZones(
     parapetCreditsCorners,
     regime,
     kind: 'tall',
-    source: 'FM Global 1-28 Fig 3.2.2f',
+    source,
   };
 }
