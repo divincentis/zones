@@ -1,8 +1,14 @@
 import { it, expect } from 'vitest';
 import { rectangleMeasures, type Basis, type LayoutResult } from '@zones/engine';
 import { computeZones, type FormState } from '../src/lib/buildModel';
-import { formWith } from './fixtures';
-import { calculationBasis, reportNotes, comparisonRows, computeZoneTables, tablesToTsv } from '../src/lib/zoneDimensions';
+import { BUILDINGS, formWith } from './fixtures';
+import {
+  calculationBasis,
+  reportNotes,
+  comparisonRows,
+  computeZoneTables,
+  tablesToTsv,
+} from '../src/lib/zoneDimensions';
 
 function analyze(
   length: number,
@@ -69,7 +75,55 @@ it('rounds absolute boundaries before clipping and reports vanished fields', () 
   expect(comparisonRows(r, 'decimal')[1]?.slice(1)).toEqual(['56.00', '0.00', '-56.00']);
   expect(areas(analyze(20, 20, 20, 8))).toEqual([0, 0, 16, 384]);
 });
-// Every cell in the overlay has constant priority in both layouts.
+// Overlay the exact and rounded boundaries on each roof level. Include the
+// footprint edges so a gap in both layouts cannot slip through unnoticed.
+function checkRounding(r: ReturnType<typeof analyze>) {
+  const total = (layout: LayoutResult) => layout.roof.pieces.reduce((sum, p) => sum + p.area, 0);
+  expect(Math.abs(total(r) - total(r.exact))).toBeLessThanOrEqual(total(r.exact) * 1e-6);
+  for (const node of r.step ? [r.building, r.step.upper] : [r.building]) {
+    const sets = [r.exact, r].map((layout) =>
+      layout.roof.pieces.filter((p) => !r.step || p.elevation === node.eaveHeight)
+    );
+    function mid(d: 0 | 1) {
+      const bounds = node.vertices.map((v) => v[d]);
+      const edges = [...bounds, ...sets.flat().flatMap((p) => p.vertices.map((v) => v[d]))].sort((a, b) => a - b);
+      expect(edges[0]).toBeCloseTo(Math.min(...bounds), 8);
+      expect(edges.at(-1)).toBeCloseTo(Math.max(...bounds), 8);
+      return edges.slice(1).flatMap((v, i) => (v - edges[i]! > 1e-9 ? [(v + edges[i]!) / 2] : []));
+    }
+    const xs = mid(0),
+      ys = mid(1);
+    const boxes = sets.map((pieces) =>
+      pieces.map((p) => {
+        const x = p.vertices.map((v) => v[0]),
+          y = p.vertices.map((v) => v[1]);
+        return {
+          id: p.zoneId,
+          left: Math.min(...x),
+          right: Math.max(...x),
+          bottom: Math.min(...y),
+          top: Math.max(...y),
+        };
+      })
+    );
+    for (const x of xs)
+      for (const y of ys) {
+        const [before, after] = boxes.map((group) => {
+          const hits = group.filter((b) => x > b.left && x < b.right && y > b.bottom && y < b.top);
+          expect(hits, 'coverage at ' + [x, y, node.eaveHeight]).toHaveLength(1);
+          return hits[0]!.id;
+        });
+        // Above 45° the gable uses wall zones, which must stay exact.
+        if (before === '4' || before === '5') expect(after).toBe(before);
+        else {
+          expect(ids).toContain(before);
+          expect(ids).toContain(after);
+          expect(ids.indexOf(after!)).toBeGreaterThanOrEqual(ids.indexOf(before!));
+        }
+      }
+  }
+}
+
 for (const basis of ['asce7-22', 'fm1-28'] as const)
   it(basis + ' never demotes any point on board-rounded rectangles', () => {
     for (const [l, w, h] of [
@@ -81,32 +135,53 @@ for (const basis of ['asce7-22', 'fm1-28'] as const)
       [37, 77, 30],
       [10, 10, 30],
     ] as const) {
-      for (const board of [4, 8, 24]) {
-        const r = analyze(l, w, h, board, basis);
-        const sets = [r.exact.roof.pieces, r.roof.pieces];
-        const mid = (d: 0 | 1) => {
-          const xs = Array.from(new Set(sets.flat(1).flatMap((p) => p.vertices.map((v) => v[d])))).sort(
-            (a, b) => a - b
-          );
-          return xs.slice(1).map((x, i) => (x + xs[i]!) / 2);
-        };
-        for (const x of mid(0))
-          for (const y of mid(1)) {
-            const [a, b] = sets.map((pieces) => {
-              const hit = pieces.filter((p) =>
-                [x, y].every((v, i) => {
-                  const vs = p.vertices.map((pt) => pt[i]!);
-                  return v > Math.min(...vs) && v < Math.max(...vs);
-                })
-              );
-              expect(hit).toHaveLength(1);
-              return ids.indexOf(hit[0]!.zoneId);
-            });
-            expect(b).toBeGreaterThanOrEqual(a!);
-          }
-      }
+      for (const board of [4, 8, 16, 24]) checkRounding(analyze(l, w, h, board, basis));
     }
+    if (basis === 'fm1-28')
+      for (const board of [4, 8, 16]) {
+        for (const extra of [
+          BUILDINGS.steppedCombined,
+          BUILDINGS.steppedSeparate,
+          BUILDINGS.podiumAndTower,
+          { stepEnabled: true, stepEaveHeight: 32 },
+          { roofType: 'hip', pitchDegrees: 5 },
+        ] as const)
+          checkRounding(analyze(120, 80, 22, board, basis, extra));
+        for (const pitchDegrees of [20, 35, 60])
+          for (const ridgeAlong of ['length', 'width'] as const)
+            checkRounding(analyze(120, 80, 22, board, basis, { roofType: 'gable', pitchDegrees, ridgeAlong }));
+        for (const pitchDegrees of [3, 5, 10, 20, 30])
+          for (const monoslopeHighSide of ['lengthFar', 'lengthNear', 'widthFar', 'widthNear'] as const)
+            checkRounding(
+              analyze(81, 14.8, 12, board, basis, { roofType: 'monoslope', pitchDegrees, monoslopeHighSide })
+            );
+      }
   });
+
+for (const [length, width, h, pitchDegrees, area] of [
+  [12.9, 24.1, 12.4, 30, 310.89],
+  [81, 14.8, 45.9, 5, 1198.8],
+  [59, 15.8, 9.8, 5, 932.2],
+] as const)
+  for (const board of [4, 8, 10, 12, 16])
+    it(
+      'FM monoslope ' +
+        [length, width, h].join(' × ') +
+        ' at ' +
+        pitchDegrees +
+        '° with ' +
+        board +
+        ' ft boards covers ' +
+        area +
+        ' ft² once',
+      () => {
+        const r = analyze(length, width, h, board, 'fm1-28', { roofType: 'monoslope', pitchDegrees });
+        checkRounding(r);
+        expect(r.roof.pieces.reduce((sum, p) => sum + p.area, 0)).toBeCloseTo(area, 6);
+        const { pieces, ...nominal } = r.exact.roof;
+        expect(r.roof).toMatchObject(nominal);
+      }
+    );
 it('FM128-P01 requires continuous parapets and consent, retaining Zone 3', () => {
   for (const height of [2.99, 3, 3.01])
     for (const continuous of [true, false])
