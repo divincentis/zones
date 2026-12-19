@@ -267,7 +267,7 @@ function roofZoneDimensions(
     boardSize && value > nominal && value === roundUpToBoard(nominal, boardSize)
       ? fmtWidth(nominal, boardSize, units)
       : fmt(value, units);
-  if (m.zone3 && m.zone2) {
+  if (m.zone3 && (m.zone2 || m.field || m.prime)) {
     out['3'] = [{ label: 'Leg width', formula: tall ? 'a' : '0.2h', value: shown(m.strip, m.thickness.nominal) }];
     if (m.layout !== 'Continuous corner perimeter') {
       if (m.leg.x === m.leg.target && m.leg.y === m.leg.target)
@@ -284,7 +284,8 @@ function roofZoneDimensions(
     }
   }
   if (m.field || m.prime) {
-    out['2'] = [{ label: 'Width', formula: tall ? 'a' : '0.6h', value: shown(m.band.y, m.band.nominal) }];
+    if (m.zone2)
+      out['2'] = [{ label: 'Width', formula: tall ? 'a' : '0.6h', value: shown(m.band.y, m.band.nominal) }];
     if (m.field)
       out['1'] = m.prime
         ? [{ label: 'Width', formula: '1.2h - 0.6h', value: fmt(m.inner.y - m.band.y, units) }]
@@ -423,9 +424,10 @@ export function layoutDescription(result: ComputationResult, board: number | und
 }
 
 export function comparisonRows(r: ComputationResult, units: LengthUnits): string[][] {
+  if (!r.rounded && !r.treatment.applied) return [];
   const exact = computeZoneTables({ ...r, ...r.exact }, undefined, units);
   const rounded = r.rounded ? computeZoneTables({ ...r, ...r.rounded }, r.boardSizeFt, units) : undefined;
-  if (!rounded && !r.treatment.applied) return [];
+
   return exact.flatMap((a, i) => {
     const b = rounded?.[i];
     const rows = [[a.title + ' (ft²)', 'Exact', ...(b ? ['Rounded', 'Change'] : [])]];
@@ -451,7 +453,8 @@ export function reportNotes(r: ComputationResult) {
       ? [
           'Roof boundaries round up independently to ' +
             r.boardSizeFt +
-            ' ft boards before clipping. Wall strips stay exact.',
+            ' ft boards before clipping.' +
+            (r.walls.a ? ' Wall strips stay exact.' : ''),
         ]
       : []),
   ];

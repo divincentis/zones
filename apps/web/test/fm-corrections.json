@@ -7,6 +7,7 @@
   "podiumAndTower": [[["pdfPages"], 3]],
   "ring": [[["tables", 0, "zones", 1, "rows"], [{"label": "Leg width", "formula": "0.2h", "value": "4.00 ft"}]]],
   "rotated": [[["tables", 0, "zones", 1, "rows"], [{"label": "Leg width", "formula": "0.2h", "value": "6.00 ft"}, {"label": "Nominal leg", "formula": "0.6h", "value": "18.00 ft"}, {"label": "Applied L × B", "value": "18.00 ft × 15.00 ft"}]]],
+  "steppedCombined": [[["pdfPages"], 3]],
   "steppedSeparate": [[["pdfPages"], 3]],
   "tiny": [[["tables", 0, "zones", 1, "rows"], [{"label": "Leg width", "formula": "0.2h", "value": "1.80 ft"}, {"label": "Nominal leg", "formula": "0.6h", "value": "5.40 ft"}, {"label": "Applied L × B", "value": "5.40 ft × 5.00 ft"}]]]
 }

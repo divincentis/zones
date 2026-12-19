@@ -37,7 +37,6 @@ import { isDegenerateRect, rectArea, roundUpToBoard, type ZonePiece } from './zo
 export type TallRoofZoneId = '1' | '2' | '3';
 
 /** FM 1-28 Table 3.2.2f, note 2 (p.25) — the same threshold as Table 3.2.2a's. */
-const PARAPET_CORNER_CREDIT_THRESHOLD_FT = 3;
 
 export interface TallRoofZoneResult {
   pieces: ZonePiece[];
@@ -49,8 +48,6 @@ export interface TallRoofZoneResult {
   cornerLeg: number;
   roofLength: number; // plan dimension including overhang, along frame.u
   roofWidth: number; // plan dimension including overhang, along frame.v
-  /** True if parapetHeight >= 3 ft — Zone 3 corners are credited to Zone 2 (Table 3.2.2f, note 2). */
-  parapetCreditsCorners: boolean;
   regime: HeightRegimeResult;
   kind: 'tall';
   source: 'FM Global 1-28 Fig 3.2.2f' | 'ASCE 7-22 Fig 30.4-1';
@@ -117,9 +114,6 @@ export function partitionTall(
   const cX = Math.min(round(cornerLeg), roofLength / 2);
   const cY = Math.min(round(cornerLeg), roofWidth / 2);
 
-  const parapetCreditsCorners = node.roof.parapetHeight >= PARAPET_CORNER_CREDIT_THRESHOLD_FT;
-  const cornerZoneId: TallRoofZoneId = parapetCreditsCorners ? '2' : '3';
-
   const pieces: ZonePiece[] = [];
   const addPiece = (zoneId: TallRoofZoneId, xMin: number, xMax: number, yMin: number, yMax: number) => {
     if (isDegenerateRect(xMin, xMax, yMin, yMax)) return;
@@ -138,8 +132,8 @@ export function partitionTall(
       const y = (lo: number, hi: number): [number, number] => (farY ? [roofWidth - hi, roofWidth - lo] : [lo, hi]);
       // Leg along the X edge, full length; then the leg along the Y edge,
       // starting where the first one's thickness ends.
-      addPiece(cornerZoneId, ...x(0, cX), ...y(0, bY));
-      addPiece(cornerZoneId, ...x(0, bX), ...y(bY, cY));
+      addPiece('3', ...x(0, cX), ...y(0, bY));
+      addPiece('3', ...x(0, bX), ...y(bY, cY));
     }
   }
 
@@ -160,7 +154,6 @@ export function partitionTall(
     cornerLeg,
     roofLength,
     roofWidth,
-    parapetCreditsCorners,
     regime,
     kind: 'tall',
     source,

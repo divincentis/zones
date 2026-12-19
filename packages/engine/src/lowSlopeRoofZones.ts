@@ -27,14 +27,7 @@ import { isDegenerateRect, rectArea, roundUpToBoard, type ZonePiece } from './zo
  *            covers the area beyond 1.2h. Absent that threshold, Zone 1
  *            simply continues to the building's center.
  *
- * Parapet corner credit (Table 3.2.2a, note 2, p.21): "If a parapet with a
- * minimum height of 3 ft (0.9 m) is provided around the entire perimeter,
- * Zone 2 values for GCP may be used in Zone 3." `parapetHeight` is a single
- * scalar applied uniformly to the whole building (no per-edge parapet in the
- * data model), so "around the entire perimeter" is automatically satisfied
- * whenever it's set at all — there's no partial-perimeter case to represent.
- * No equivalent footnote exists on Tables 3.2.2b/c/d (steep gable), so this
- * credit is scoped to the low-slope algorithm only.
+ * FM128-P01 affects treatment only. The geometry always keeps Zone 3.
  */
 
 export type LowSlopeRoofZoneId = '1' | "1'" | '2' | '3';
@@ -53,8 +46,6 @@ export interface LowSlopeRoofZoneResult {
   hasZone1Prime: boolean;
   roofLength: number; // plan dimension including overhang, along frame.u
   roofWidth: number; // plan dimension including overhang, along frame.v
-  /** True if parapetHeight >= 3 ft — Zone 3 corners are credited to Zone 2 (Table 3.2.2a, note 2). */
-  parapetCreditsCorners: boolean;
   /** Always 'lowRise' here — carried so callers can report which clause of the height limit was met. */
   regime: HeightRegimeResult;
   kind: 'lowSlope';
@@ -151,9 +142,6 @@ export function partitionLow(
   const dY = Math.min(dEdgeGeom, roofWidth / 2);
   const legW = Math.min(legWidthGeom, dX, dY);
 
-  const parapetCreditsCorners = node.roof.parapetHeight >= PARAPET_CORNER_CREDIT_THRESHOLD_FT;
-  const cornerZoneId: LowSlopeRoofZoneId = parapetCreditsCorners ? '2' : '3';
-
   const pieces: ZonePiece[] = [];
 
   const addPiece = (zoneId: LowSlopeRoofZoneId, b: Bounds) => {
@@ -191,7 +179,7 @@ export function partitionLow(
     const yFarHi = Math.max(yLegEdge, yFar);
 
     // Leg along the X edge (hugging top/bottom), thickness legW in Y.
-    addPiece(cornerZoneId, {
+    addPiece('3', {
       xMin: Math.min(xNear, xFar),
       xMax: Math.max(xNear, xFar),
       yMin: yLo,
@@ -199,7 +187,7 @@ export function partitionLow(
     });
     // Leg along the Y edge (hugging left/right), thickness legW in X,
     // trimmed to exclude the tip already covered by the X-leg above.
-    addPiece(cornerZoneId, {
+    addPiece('3', {
       xMin: xLo,
       xMax: xHi,
       yMin: yFarLo,
@@ -260,7 +248,6 @@ export function partitionLow(
     hasZone1Prime: pieces.some((p) => p.zoneId === "1'"),
     roofLength,
     roofWidth,
-    parapetCreditsCorners,
     regime,
     kind: 'lowSlope',
     source,

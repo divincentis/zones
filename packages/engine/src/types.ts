@@ -22,8 +22,8 @@ export interface RoofPlane {
   pitchRise?: number;
   /** Horizontal distance from wall face to roof edge. 0 if none. */
   overhangDepth: number;
-  /** 0 if none. */
-  parapetHeight: number;
+  /** Legacy scalar alone never confirms continuity. */
+  parapetHeight?: number;
   parapet?: { heightFt: number; continuous: boolean };
 }
 

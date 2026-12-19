@@ -160,7 +160,17 @@ export function Scene3D({
             corners={corners}
             color={colors[zoneId] ?? '#999'}
             hovered={isHovered}
-            onHoverStart={() => onHover(describeRoofHover(zoneId, zoneSurfaceArea(result, zoneId), roof, units))}
+            onHoverStart={() =>
+              onHover(
+                describeRoofHover(
+                  zoneId,
+                  zoneSurfaceArea(result, zoneId),
+                  roof,
+                  units,
+                  result.layout === 'rounded' ? result.boardSizeFt : undefined
+                )
+              )
+            }
             onHoverEnd={() => onHover(null)}
           />
         );

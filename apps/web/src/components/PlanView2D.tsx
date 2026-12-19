@@ -71,7 +71,14 @@ export function PlanView2D({ result, onHover, hovered, units }: Props) {
   const hoverFor = (prim: Extract<PlanPrim, { kind: 'zone' }>): HoverInfo | null => {
     if (!prim.hover) return null;
     const area = zoneSurfaceArea(result, prim.zoneId);
-    if (prim.hover.source === 'roof') return describeRoofHover(prim.zoneId, area, result.roof, units);
+    if (prim.hover.source === 'roof')
+      return describeRoofHover(
+        prim.zoneId,
+        area,
+        result.roof,
+        units,
+        result.layout === 'rounded' ? result.boardSizeFt : undefined
+      );
     const upper = prim.hover.section === 1 && result.step;
     return describeWallHover(
       prim.zoneId,
@@ -102,10 +109,13 @@ export function PlanView2D({ result, onHover, hovered, units }: Props) {
                 // touch don't show a hairline of background between them.
                 stroke={fill}
                 strokeWidth={0.4}
-                style={{ cursor: prim.hover ? 'pointer' : undefined, filter: lit ? 'brightness(1.18)' : undefined }}
+                style={{
+                  cursor: prim.hover ? 'pointer' : undefined,
+                  filter: lit ? 'brightness(1.18)' : undefined,
+                }}
                 onMouseEnter={prim.hover ? () => onHover(hoverFor(prim)) : undefined}
-              // For a finger, which lands without ever having hovered.
-              onClick={prim.hover ? () => onHover(hoverFor(prim)) : undefined}
+                // For a finger, which lands without ever having hovered.
+                onClick={prim.hover ? () => onHover(hoverFor(prim)) : undefined}
                 onMouseLeave={prim.hover ? () => onHover(null) : undefined}
               />
             );

@@ -4,11 +4,11 @@ The scope is preliminary roof geometry for ordinary rectangular enclosed buildin
 
 | Stable ID | Geometry and limits | Evidence | Status |
 |---|---|---|---|
-| ASCE22-H01 | Eave elevation above reference grade for the supported low pitches. Low eave for monoslope is a working assumption. | Ch 26 definitions, Elevate p17 | Provisional for monoslope |
+| ASCE22-H01 | Eave elevation above reference grade for the supported low pitches. Low eave for monoslope is a working assumption. | Ch 26 definitions. Elevate p17 illustrates the convention for 7-10 only | Provisional for monoslope |
 | ASCE22-A01 | Part 1 through 60 ft, including narrow rectangles. Above 60 ft use Part 2 for flat roofs. | ICC slides 64–65, Elevate pp18–19 | Corroborated |
 | ASCE22-R01 | Fig 30.3-2A. Edge 0.6h, corner 0.6h × 0.6h × 0.2h, field to 1.2h. Flat and gable/hip through 7°, monoslope through 3° only. | Elevate table 11, SPRI | Corroborated for flat roofs, provisional for pitched |
 | ASCE22-R02 | Merge intersecting corners and clip to footprint. Interior only above 2.4h on both axes. | Elevate table 12 and C30-1 examples | Corroborated |
-| ASCE22-R03 | §30.4.2 Fig 30.4-1, notation a. Flat roofs above 60 ft. a = max(0.10 LHD, 3 ft), legs 2a. No 0.4h cap. | Elevate table 11, NIST worked example p23 | Corroborated. Verify original figure notation and note numbering against full edition. |
+| ASCE22-R03 | §30.4.2 Fig 30.4-1, notation a. Flat roofs above 60 ft. a = max(0.10 LHD, 3 ft), legs 2a. No 0.4h cap. | Elevate table 11 for roof dimensions. NIST worked example p23 confirms the notation for wall Zone 5 | Provisional. Original roof notation and note numbering require the licensed figure. Note 7 addresses parapets only. |
 | ASCE22-R04 | Alternative below 90 ft when h ≤ LHD | §30.4.2 exception | Pending, disabled |
 | ASCE22-P01 | ≥3 ft perimeter parapet, pressure treatment | Fig 30.3-2A notes | Pending, disabled |
 | ASCE22-P02 | Tall-roof parapet treatment | Fig 30.4-1 note 7 via NIST | Corroborated, disabled |

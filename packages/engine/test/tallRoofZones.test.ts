@@ -35,7 +35,7 @@ describe('computeTallRoofZones — Fig. 3.2.2f, normal case', () => {
   //   Zone 3 per corner = 16*8 + 8*8 = 192            -> 768
   //   Zone 2 = 2*(120-32)*8 + 2*(80-32)*8             -> 2176
   //   Zone 1 = (120-16) * (80-16)                     -> 6656
-  //   check: 768 + 2176 + 6656 = 9600 = 120 * 80
+  //   check: 2176 + 6656 = 9600 = 120 * 80
   const building = flatRoofBuilding({ length: 120, width: 80, eaveHeight: 100 });
   const result = computeTallRoofZones(building, 'boundingRect');
 
@@ -64,14 +64,20 @@ describe('computeTallRoofZones — Fig. 3.2.2f, normal case', () => {
 
 describe('computeTallRoofZones — edge cases', () => {
   it('a is floored at 3 ft on a slender tower', () => {
-    const result = computeTallRoofZones(flatRoofBuilding({ length: 24, width: 20, eaveHeight: 100 }), 'boundingRect');
+    const result = computeTallRoofZones(
+      flatRoofBuilding({ length: 24, width: 20, eaveHeight: 100 }),
+      'boundingRect'
+    );
     expect(result.a).toBeCloseTo(3);
     expect(result.aGoverningBranch).toBe('3ft floor');
   });
 
   it('conserves area when the legs collide at the centerline', () => {
     // 10 x 10: a = 3, 2a = 6 > half the roof, so the legs clamp to 5.
-    const result = computeTallRoofZones(flatRoofBuilding({ length: 10, width: 10, eaveHeight: 100 }), 'boundingRect');
+    const result = computeTallRoofZones(
+      flatRoofBuilding({ length: 10, width: 10, eaveHeight: 100 }),
+      'boundingRect'
+    );
     const total = result.pieces.reduce((s, p) => s + p.area, 0);
     expect(total).toBeCloseTo(100);
     expect(sumArea(result.pieces, '2')).toBeCloseTo(0);
@@ -88,7 +94,7 @@ describe('computeTallRoofZones — edge cases', () => {
     }
   });
 
-  it('a parapet of 3 ft or more credits the corners to Zone 2 (Table 3.2.2f, note 2)', () => {
+  it('FM128-P01 retains geometric corners (Table 3.2.2f, note 2)', () => {
     const without = computeTallRoofZones(
       flatRoofBuilding({ length: 120, width: 80, eaveHeight: 100, parapetHeight: 2.9 }),
       'boundingRect'
@@ -97,10 +103,8 @@ describe('computeTallRoofZones — edge cases', () => {
       flatRoofBuilding({ length: 120, width: 80, eaveHeight: 100, parapetHeight: 3 }),
       'boundingRect'
     );
-    expect(without.parapetCreditsCorners).toBe(false);
-    expect(withCredit.parapetCreditsCorners).toBe(true);
-    expect(sumArea(withCredit.pieces, '3')).toBe(0);
-    expect(sumArea(withCredit.pieces, '2')).toBeCloseTo(768 + 2176);
+    expect(sumArea(withCredit.pieces, '3')).toBeCloseTo(768);
+    expect(sumArea(withCredit.pieces, '2')).toBeCloseTo(2176);
     expect(sumArea(withCredit.pieces, '1')).toBeCloseTo(sumArea(without.pieces, '1'));
   });
 });

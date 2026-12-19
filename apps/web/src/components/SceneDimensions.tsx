@@ -80,9 +80,7 @@ export interface Facing {
  * Fig. 3.2.2f (leg a thick and 2a long, band a, no Zone 1'). Drawn inside the roof plan (on the actual zone
  * they measure) rather than floating outside the building footprint, so
  * each dimension reads next to the zone it describes. The leg dimension
- * only applies when Zone 3 actually exists — a parapet >= 3 ft credits the
- * corner to Zone 2, at which point the leg/far-corner split inside that
- * corner square is no longer a real zone boundary.
+ * only applies when Zone 3 and the adjacent zone both exist.
  */
 function RoofDimensions({
   topHeight,
@@ -108,9 +106,12 @@ function RoofDimensions({
   const roofMinY = Math.min(...roofYs);
   const roofMaxY = Math.max(...roofYs);
 
-  const m=rectangleMeasures(roof,boardSize??undefined);
-  const {prime:hasZone1Prime,strip:legW}=m;
-  const dEdgeY=m.band.y,legLenX=m.leg.x,dIntX=m.inner.x,dIntY=m.inner.y;
+  const m = rectangleMeasures(roof, boardSize ?? undefined);
+  const { prime: hasZone1Prime, strip: legW } = m;
+  const dEdgeY = m.band.y,
+    legLenX = m.leg.x,
+    dIntX = m.inner.x,
+    dIntY = m.inner.y;
   // When Zone 1' exists, it's a rectangular field beyond both 1.2h interior
   // boundaries — a plan shape, not a band, so a foreman needs both its
   // length and width to lay it out (they aren't equal unless the roof is
@@ -187,17 +188,19 @@ function RoofDimensions({
             priority={DIM_PRIORITY.zone3}
             retreat
           />
-          {m.layout!=='Continuous corner perimeter' && <DimensionLine
-            from={at(nearX, nearY - dirY * legLenOutset)}
-            to={at(nearX + dirX * legLenX, nearY - dirY * legLenOutset)}
-            label={`Zone 3 leg L = ${fmt(legLenX, units)}`}
-            color={AMBER}
-            priority={DIM_PRIORITY.zone3}
-            retreat
-          />} 
+          {m.layout !== 'Continuous corner perimeter' && (
+            <DimensionLine
+              from={at(nearX, nearY - dirY * legLenOutset)}
+              to={at(nearX + dirX * legLenX, nearY - dirY * legLenOutset)}
+              label={`Zone 3 leg L = ${fmt(legLenX, units)}`}
+              color={AMBER}
+              priority={DIM_PRIORITY.zone3}
+              retreat
+            />
+          )}
         </>
       )}
-      {zone1Exists && (
+      {zone1Exists && zone2Exists && (
         <DimensionLine
           from={at(bandX, nearY)}
           to={at(bandX, nearY + dirY * dEdgeY)}

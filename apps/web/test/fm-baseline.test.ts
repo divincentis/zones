@@ -41,7 +41,7 @@ function capture(name: string, input: Parameters<typeof formWith>[0]) {
     board: board ?? null,
     method: roof.source,
     regime: 'regime' in roof ? roof.regime : null,
-    credit: 'parapetCreditsCorners' in roof && roof.parapetCreditsCorners,
+    credit: r.treatment.applied,
     roof: roof.pieces.map((p) => [p.zoneId, p.elevation ?? null, p.area, ...p.vertices.flat()]),
     walls: [r.walls, r.step?.upperWalls].flatMap((w) => w?.pieces.map((p) => Object.values(p)) ?? []),
     tables,
@@ -59,7 +59,13 @@ for (const [name, input] of Object.entries(cases))
     for (const read of [parseProject(JSON.stringify(expected.file)), projectFromFragment(expected.link)]) {
       expect(read).toMatchObject({
         ok: true,
-        project: { form: actual.form, boardSize: actual.board, units: 'decimal' },
+        project: {
+          basis: 'fm1-28',
+          layout: actual.board ? 'rounded' : 'exact',
+          form: actual.form,
+          boardSize: actual.board,
+          units: 'decimal',
+        },
       });
     }
     delete expected.file;

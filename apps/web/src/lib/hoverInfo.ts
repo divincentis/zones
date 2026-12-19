@@ -1,3 +1,4 @@
+import { rectangleMeasures } from '@zones/engine';
 import type { AnyZoneId } from './zoneColors';
 import type { ComputationResult } from './buildModel';
 import { describeBranch } from './terms';
@@ -21,7 +22,8 @@ export function describeRoofHover(
   zoneId: AnyZoneId,
   area: number,
   roof: ComputationResult['roof'],
-  units: LengthUnits
+  units: LengthUnits,
+  board?: number
 ): HoverInfo {
   const len = (feet: number) => formatLength(feet, units);
   if (isMonoslopeRoofResult(roof)) {
@@ -83,11 +85,6 @@ export function describeRoofHover(
         )
         .join('; ')
     );
-    if (zoneId === '2' && roof.parapetCreditsCorners) {
-      parts.push(
-        'includes corner areas credited from Zone 3 (parapet >= 3 ft on both sections, Table 3.2.2a note 2)'
-      );
-    }
     if (zoneId === '1' || zoneId === "1'") {
       parts.push(
         roof.regions
@@ -106,40 +103,26 @@ export function describeRoofHover(
     return { zoneId, source: 'roof', area, note: parts.join(' · ') };
   }
 
-  if (isTallRoofResult(roof)) {
-    const parts = [
-      `h = ${len(roof.regime.h)} — tall building`,
-      `a = ${len(roof.a)} (${describeBranch(roof.aGoverningBranch)})`,
-    ];
-    if (zoneId === '2') parts.push(`band width = a = ${len(roof.a)}`);
-    if (zoneId === '3') {
-      parts.push(`L-shaped corner, legs 2a = ${len(roof.cornerLeg)} long by a = ${len(roof.a)} thick`);
-    }
-    if (zoneId === '2' && roof.parapetCreditsCorners) {
-      parts.push('includes corner areas credited from Zone 3 (parapet >= 3 ft, Table 3.2.2f note 2)');
-    }
-    if (zoneId === '1') parts.push("everything inside the band — this figure has no Zone 1'");
-    parts.push(roof.source);
-    return { zoneId, source: 'roof', area, note: parts.join(' · ') };
+  const m = rectangleMeasures(roof, board);
+  const parts = [roof.source, 'h = ' + len(roof.regime.h), m.layout];
+  if (isTallRoofResult(roof))
+    parts.push('a = ' + len(roof.a) + ' (' + describeBranch(roof.aGoverningBranch) + ')');
+  if (zoneId === '3' && m.layout !== 'Entire roof corner') {
+    parts.push('Strip ' + len(m.strip));
+    if (m.layout !== 'Continuous corner perimeter')
+      parts.push(
+        'Legs along L × B ' + len(m.leg.x) + ' × ' + len(m.leg.y) + ' (nominal ' + len(m.leg.nominal) + ')'
+      );
   }
-
-  const parts = [roof.source, `h = ${len(roof.h)}`];
-  if (zoneId === '2' || zoneId === '3') {
-    parts.push(`nominal edge band = 0.6h = ${len(roof.dEdge)}`);
-  }
-  if (zoneId === '2' && roof.parapetCreditsCorners) {
-    parts.push('includes corner areas credited from Zone 3 (parapet >= 3 ft, Table 3.2.2a note 2)');
-  }
-  if (zoneId === '1' || zoneId === "1'") {
-    parts.push(`interior boundary = 1.2h = ${len(roof.dInterior)}`);
+  if (zoneId === '2' && (m.field || m.prime)) parts.push('Applied band ' + len(m.band.y));
+  if (zoneId === '1' || zoneId === "1'")
     parts.push(
-      roof.hasZone1Prime
-        ? `Zone 1' applies (least plan dimension over 2.4h = ${len(roof.wideThreshold)})`
-        : roof.zone1PrimeEligible
+      m.prime
+        ? 'Interior begins at ' + len(m.inner.y)
+        : roof.kind === 'lowSlope' && roof.zone1PrimeEligible
           ? "Zone 1' removed by rounding"
           : "Zone 1' absent"
     );
-  }
   return { zoneId, source: 'roof', area, note: parts.join(' · ') };
 }
 

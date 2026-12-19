@@ -13,7 +13,7 @@ import { flatRoofBuilding } from './fixtures.js';
 //   zone 2 remainder     = (d - w)^2           (far inner square of the corner)
 //   check: d^2 = (2dw - w^2) + (d-w)^2  =>  d^2 = 2dw - w^2 + d^2 - 2dw + w^2 = d^2  [OK]
 
-describe('computeLowSlopeRoofZones — normal case, Zone 1\' present', () => {
+describe("computeLowSlopeRoofZones — normal case, Zone 1' present", () => {
   // h = 10 -> d = 6, legW = 2, dInterior = 12, wideThreshold = 24.
   // L=100, W=80, Lmin=80 > 24 -> Zone 1' applies.
   const building = flatRoofBuilding({ length: 100, width: 80, eaveHeight: 10 });
@@ -31,7 +31,7 @@ describe('computeLowSlopeRoofZones — normal case, Zone 1\' present', () => {
     expect(sumArea(result.pieces, '3')).toBeCloseTo(80);
   });
 
-  it('Zone 1\' area: inset by 1.2h=12 on all sides -> (100-24)*(80-24) = 76*56 = 4256', () => {
+  it("Zone 1' area: inset by 1.2h=12 on all sides -> (100-24)*(80-24) = 76*56 = 4256", () => {
     expect(sumArea(result.pieces, "1'")).toBeCloseTo(4256);
   });
 
@@ -63,13 +63,13 @@ describe('computeLowSlopeRoofZones — normal case, Zone 1\' present', () => {
   });
 });
 
-describe('computeLowSlopeRoofZones — below the Zone 1\' width threshold', () => {
+describe("computeLowSlopeRoofZones — below the Zone 1' width threshold", () => {
   // h = 10 -> wideThreshold = 24. Lmin = 60*... choose 60x40, Lmin=40 <= ... wait need <=24.
   // Use L=60, W=20 -> Lmin=20 <= 24: no Zone 1'.
   const building = flatRoofBuilding({ length: 60, width: 20, eaveHeight: 10 });
   const result = computeLowSlopeRoofZones(building, 'boundingRect');
 
-  it('Zone 1\' does not apply; entire interior beyond dEdge is Zone 1', () => {
+  it("Zone 1' does not apply; entire interior beyond dEdge is Zone 1", () => {
     expect(result.hasZone1Prime).toBe(false);
     expect(sumArea(result.pieces, "1'")).toBeCloseTo(0);
     // inset by dEdge=6 on all sides of 60x20 -> (60-12)*(20-12) = 48*8 = 384
@@ -83,7 +83,7 @@ describe('computeLowSlopeRoofZones — small building, edge bands collide (no Zo
   const building = flatRoofBuilding({ length: 60, width: 10, eaveHeight: 10 });
   const result = computeLowSlopeRoofZones(building, 'boundingRect');
 
-  it('has no Zone 1 or Zone 1\' pieces', () => {
+  it("has no Zone 1 or Zone 1' pieces", () => {
     expect(sumArea(result.pieces, '1')).toBeCloseTo(0);
     expect(sumArea(result.pieces, "1'")).toBeCloseTo(0);
   });
@@ -132,34 +132,15 @@ describe('computeLowSlopeRoofZones — square footprint', () => {
 });
 
 describe('computeLowSlopeRoofZones — parapet corner credit (Table 3.2.2a, note 2)', () => {
-  // Same 100x80/h=10 building as the first describe block: uncredited Zone 3
-  // = 80, uncredited Zone 2 = 1936. A qualifying parapet folds Zone 3 into
-  // Zone 2 (same total, different split) without touching any other zone.
-  it('below the 3 ft threshold: no change, Zone 3 still 80', () => {
-    const building = flatRoofBuilding({ length: 100, width: 80, eaveHeight: 10, parapetHeight: 2.9 });
-    const result = computeLowSlopeRoofZones(building, 'boundingRect');
-    expect(result.parapetCreditsCorners).toBe(false);
-    expect(sumArea(result.pieces, '3')).toBeCloseTo(80);
-    expect(sumArea(result.pieces, '2')).toBeCloseTo(1936);
-  });
+  for (const parapetHeight of [2.9, 3, 6])
+    it('FM128-P01 keeps geometric corners at ' + parapetHeight + ' ft', () => {
+      const building = flatRoofBuilding({ length: 100, width: 80, eaveHeight: 10, parapetHeight });
+      const result = computeLowSlopeRoofZones(building, 'boundingRect');
+      expect(sumArea(result.pieces, '3')).toBeCloseTo(80);
+      expect(sumArea(result.pieces, '2')).toBeCloseTo(1936);
+    });
 
-  it('at exactly 3 ft (boundary — "minimum height of 3 ft" is inclusive): credit applies', () => {
-    const building = flatRoofBuilding({ length: 100, width: 80, eaveHeight: 10, parapetHeight: 3 });
-    const result = computeLowSlopeRoofZones(building, 'boundingRect');
-    expect(result.parapetCreditsCorners).toBe(true);
-    expect(sumArea(result.pieces, '3')).toBeCloseTo(0);
-    expect(sumArea(result.pieces, '2')).toBeCloseTo(1936 + 80);
-  });
-
-  it('above the threshold: credit applies, same as exactly at threshold', () => {
-    const building = flatRoofBuilding({ length: 100, width: 80, eaveHeight: 10, parapetHeight: 6 });
-    const result = computeLowSlopeRoofZones(building, 'boundingRect');
-    expect(result.parapetCreditsCorners).toBe(true);
-    expect(sumArea(result.pieces, '3')).toBeCloseTo(0);
-    expect(sumArea(result.pieces, '2')).toBeCloseTo(2016);
-  });
-
-  it('credit does not change Zone 1/1\' or the total footprint area', () => {
+  it("credit does not change Zone 1/1' or the total footprint area", () => {
     const uncredited = computeLowSlopeRoofZones(
       flatRoofBuilding({ length: 100, width: 80, eaveHeight: 10, parapetHeight: 0 }),
       'boundingRect'

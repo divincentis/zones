@@ -153,3 +153,33 @@ it('exports closed merged loops with distinct layers and basis', () => {
   expect(zoneLoops([box(0, 0, 1, 1), box(1, 1, 1, 1)])).toHaveLength(2);
   expect(zoneLoops([box(0, 0, 3, 1), box(0, 2, 3, 1), box(0, 1, 1, 1), box(2, 1, 1, 1)])).toHaveLength(2);
 });
+
+it('ASCE22-H01 applies the low eave through the pitch limits for any rectangular dimension basis', () => {
+  for (const aBasis of ['boundingRect', 'shortestEdge', 'perWing'] as const) {
+    for (const roofType of ['gable', 'hip', 'monoslope'] as const) {
+      const r = analyze(100, 80, 60, undefined, 'asce7-22', {
+        roofType,
+        pitchDegrees: roofType === 'monoslope' ? 3 : 7,
+        aBasis,
+      });
+      expect(r.roof).toMatchObject({ kind: 'lowSlope', h: 60 });
+      expect(r.reference.assumptions.join()).toContain(aBasis);
+    }
+  }
+});
+it('FM128-P01 requires both sections and never transfers to ASCE22-P01', () => {
+  const extra = { parapetHeight: 3, parapetContinuous: true, applyParapetTreatment: true };
+  expect(analyze(120, 80, 22, 4, 'asce7-22', extra).treatment.applied).toBe(false);
+  for (const stepParapetContinuous of [true, false]) {
+    const r = analyze(120, 80, 22, 4, 'fm1-28', {
+      ...extra,
+      stepEnabled: true,
+      stepParapetHeight: 3,
+      stepParapetContinuous,
+    });
+    expect(r.treatment.applied).toBe(stepParapetContinuous);
+    expect(comparisonRows(r, 'decimal').filter((row) => row[0]?.includes('treatment'))).toHaveLength(
+      stepParapetContinuous ? 2 : 0
+    );
+  }
+});

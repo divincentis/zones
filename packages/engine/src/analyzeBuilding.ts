@@ -1,4 +1,8 @@
-import { computeLowSlopeRoofZones, type LowSlopeRoofZoneResult } from './lowSlopeRoofZones.js';
+import {
+  PARAPET_CORNER_CREDIT_THRESHOLD_FT,
+  computeLowSlopeRoofZones,
+  type LowSlopeRoofZoneResult,
+} from './lowSlopeRoofZones.js';
 import { computeTallRoofZones, type TallRoofZoneResult } from './tallRoofZones.js';
 import { computeSteepRoofZones, type SteepRoofZoneResult } from './steepRoofZones.js';
 import { computeMonoslopeRoofZones, type MonoslopeRoofZoneResult } from './monoslopeRoofZones.js';
@@ -155,21 +159,11 @@ export function analyzeBuilding(
   if (layout !== 'exact' && layout !== 'rounded') throw new Error('Unsupported layout.');
   if (layout === 'rounded' && boardSizeFt === undefined) throw new Error('Rounded layout requires board width.');
   const parapets = model.structures.map(
-    (n) => n.roof.parapet ?? { heightFt: n.roof.parapetHeight, continuous: false }
+    (n) => n.roof.parapet ?? { heightFt: n.roof.parapetHeight ?? 0, continuous: false }
   );
   if (parapets.some((p) => !Number.isFinite(p.heightFt) || p.heightFt < 0 || typeof p.continuous !== 'boolean'))
     throw new Error('Invalid parapet.');
-  const geometry = {
-    ...model,
-    structures: model.structures.map((n) => ({ ...n, roof: { ...n.roof, parapetHeight: 0 } })),
-  };
-  function run(board?: number) {
-    const r = analyzeLayout(geometry, asce, board);
-    const original = (node: FootprintNode) => model.structures[geometry.structures.indexOf(node)]!;
-    r.building = original(r.building);
-    if (r.step) r.step.upper = original(r.step.upper);
-    return r;
-  }
+  const run = (board?: number) => analyzeLayout(model, asce, board);
   const exact = run(),
     rounded = boardSizeFt === undefined ? undefined : run(boardSizeFt);
   const active = layout === 'rounded' ? rounded! : exact;
@@ -177,9 +171,13 @@ export function analyzeBuilding(
   const eligible =
     !asce &&
     model.structures.every((n) => n.roofType === 'flat') &&
-    parapets.every((p) => p.heightFt >= 3 && p.continuous);
+    parapets.every((p) => p.heightFt >= PARAPET_CORNER_CREDIT_THRESHOLD_FT && p.continuous);
   const applied = eligible && opts.applyParapetTreatment === true;
-  const assumptions = ['Least dimension uses the shorter rectangle side (' + model.aBasis + ').'];
+  const assumptions = [
+    roof.kind === 'stepped'
+      ? 'Step dimension basis ' + model.aBasis + '.'
+      : 'Least dimension uses the shorter rectangle side (' + model.aBasis + ').',
+  ];
   const warnings: string[] = [];
   if (roof.kind === 'lowSlope' || roof.kind === 'tall') {
     const { h, w } = roof.regime;
@@ -197,6 +195,8 @@ export function analyzeBuilding(
         'Between 60 and 90 ft with h/w ≤ 1, FM uses height bands. This ASCE method uses a above 60 ft.'
       );
   }
+  if (asce && building.roofType !== 'flat')
+    warnings.push('Provisional low-slope interpretation. Confirm pitch and height applicability.');
   if (asce)
     warnings.push(
       'Preliminary roof geometry only. Verify governing requirements independently. Wall zones unavailable.'

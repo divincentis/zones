@@ -101,6 +101,29 @@ export function buildZonePdf(input: ZonePdfInput): jsPDF {
     doc.addPage('letter', 'landscape');
     plan();
   }
+  for (let i = 1; i <= doc.getNumberOfPages(); i++) {
+    doc.setPage(i);
+    doc.setFontSize(7);
+    doc.setTextColor(90, 90, 90);
+    doc.text(
+      pdfSafe(
+        result.reference.standard +
+          ' · ' +
+          result.layout +
+          ' · Engine ' +
+          result.reference.engineVersion +
+          ' · App ' +
+          input.version +
+          ' · ' +
+          i +
+          '/' +
+          doc.getNumberOfPages()
+      ),
+      doc.internal.pageSize.getWidth() / 2,
+      doc.internal.pageSize.getHeight() - 10,
+      { align: 'center' }
+    );
+  }
   return doc;
 }
 
@@ -209,13 +232,13 @@ function drawReport(doc: jsPDF, { result, form, boardSize, units, view, zoneHexe
               ]
             : isTallRoofResult(roof)
               ? [
-                  `Building: ${buildingSummary(form, result, units)}. Parapet ${len(result.building.roof.parapetHeight)}, overhang ${len(result.building.roof.overhangDepth)}.`,
+                  `Building: ${buildingSummary(form, result, units)}. Parapet ${len(result.building.roof.parapet?.heightFt ?? result.building.roof.parapetHeight ?? 0)}, overhang ${len(result.building.roof.overhangDepth)}.`,
                   `Tall building (${heightRegimeReason(roof.regime, units)}): roof zones follow Fig. 3.2.2f, not the h-based Fig. 3.2.2a.`,
                   `Roof a: ${len(roof.a)} (${describeBranch(roof.aGoverningBranch)}). Zone 2 band a; Zone 3 legs 2a = ${len(roof.cornerLeg)} by a. No Zone 1'.`,
                   `Wall corner width a: ${cornerWidth(result.walls)}. Least plan dimension ${len(result.walls.a!.lMin)}.`,
                 ]
               : [
-                  `Building: ${buildingSummary(form, result, units)}. Parapet ${len(result.building.roof.parapetHeight)}, overhang ${len(result.building.roof.overhangDepth)}.`,
+                  `Building: ${buildingSummary(form, result, units)}. Parapet ${len(result.building.roof.parapet?.heightFt ?? result.building.roof.parapetHeight ?? 0)}, overhang ${len(result.building.roof.overhangDepth)}.`,
                   `Mean roof height h: ${len(roof.h)} (${heightRegimeReason(roof.regime, units)}, so Fig. 3.2.2a applies).`,
                   `Wall corner width a: ${cornerWidth(result.walls)}. Least plan dimension ${len(result.walls.a!.lMin)}.`,
                   `Zone 1' ${roof.hasZone1Prime ? 'applies' : 'does not apply'}: the least plan dimension has to exceed 2.4h = ${len(roof.wideThreshold)}.`,
@@ -319,7 +342,7 @@ function drawReport(doc: jsPDF, { result, form, boardSize, units, view, zoneHexe
   }
 
   y += 14;
-  if (y > pageHeight - margin) {
+  if (y > pageHeight - margin - 20) {
     doc.addPage('letter', 'portrait');
     y = margin;
   }
