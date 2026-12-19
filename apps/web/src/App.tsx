@@ -114,10 +114,13 @@ export function App() {
   const lookFrom = (next: StandardView) => setViewRequest((last) => ({ view: next, id: last.id + 1 }));
 
   // A name edit changes the report title but leaves every coordinate intact.
-  const outcome = useMemo(
-    () => computeZones(building, boardSize ?? undefined, { basis, layout }),
-    [building, boardSize, basis, layout]
-  );
+  // Parapet treatment only exists for FM 1-28 flat roofs, the only place its checkbox shows. Elsewhere the
+  // saved choice is kept but not sent, so it cannot raise a warning the user has no control to clear.
+  const outcome = useMemo(() => {
+    const treatable = basis === 'fm1-28' && building.roofType === 'flat';
+    const input = treatable ? building : { ...building, applyParapetTreatment: false };
+    return computeZones(input, boardSize ?? undefined, { basis, layout });
+  }, [building, boardSize, basis, layout]);
   const project = useMemo(
     () => ({ form, boardSize, units, basis, layout, engineVersion: ENGINE_VERSION }),
     [form, boardSize, units, basis, layout]
@@ -267,8 +270,9 @@ export function App() {
           onNameChange={setTitle}
           boardSize={boardSize}
           onBoardSizeChange={(v) => {
+            // Only toggling the board takeoff picks a layout; a width change keeps the user's choice.
+            if ((v === null) !== (boardSize === null)) setLayout(v === null ? 'exact' : 'rounded');
             setBoardSize(v);
-            setLayout(v ? 'rounded' : 'exact');
           }}
           units={units}
           onUnitsChange={setUnits}
