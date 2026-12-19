@@ -110,6 +110,16 @@ try {
     assert.match(text, /ROOF_ZONE_3/);
     console.log('Rounded FM monoslope DXF', l, w, text.length);
   }
+  await open('#v=1&roofType=monoslope&pitchDegrees=5&boardSize=8&length=81&width=14.8&eaveHeight=45.9');
+  await page.getByLabel('Show lengths in').selectOption('decimal');
+  const bandTable = page.locator('.results table').filter({ hasText: 'Nominal high side' });
+  const bandRows = await bandTable.locator('tbody tr').allInnerTexts();
+  const high = bandRows.findIndex((row) => row.includes('Nominal high side'));
+  const lowCorner = bandRows.findIndex((row) => row.includes('Nominal low corner'));
+  assert.ok(high >= 0 && lowCorner >= 0);
+  assert.match(bandRows[high + 1], /Applied\s+7\.40 ft/);
+  assert.match(bandRows[lowCorner + 1], /8\.00 ft × 7\.40 ft/);
+  console.log('Applied monoslope dimensions', bandRows[high + 1], bandRows[lowCorner + 1]);
   await open(
     '#v=1&roofType=monoslope&pitchDegrees=5&length=40&width=10&eaveHeight=12&monoslopeHighSide=lengthFar'
   );

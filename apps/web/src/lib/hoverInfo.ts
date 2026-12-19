@@ -1,3 +1,4 @@
+import { monoslopeSummary } from './zoneDimensions';
 import { rectangleMeasures } from '@zones/engine';
 import type { AnyZoneId } from './zoneColors';
 import type { ComputationResult } from './buildModel';
@@ -31,16 +32,9 @@ export function describeRoofHover(
       `pitch band ${pitchBandLabel(roof.pitchBand)}`,
       `a = ${len(roof.a.a)} (${describeBranch(roof.a.governingBranch)})`,
     ];
-    if (zoneId === '3') {
-      parts.push(
-        `high corner = 2a x 4a = ${len(roof.highBand)} x ${len(roof.highCornerBand)}` +
-          (roof.pitchBand === '3-10'
-            ? `; low corner = 2a x 2a = ${len(roof.lowCornerBand)} x ${len(roof.lowCornerBand)}`
-            : ' (no separate low corner above 10°)')
-      );
-    } else if (zoneId === '2') {
-      parts.push(`band width = ${len(roof.highBand)} (high) or ${len(roof.lowBand)} (low/wrap)`);
-    }
+    const summary = monoslopeSummary(roof, units);
+    if (zoneId === '3') parts.push(summary.corners);
+    if (zoneId === '2') parts.push(summary.bands);
     parts.push(roof.source);
     return { zoneId, source: 'roof', area, note: parts.join(' · ') };
   }

@@ -15,6 +15,7 @@ import { describeBranch } from '../lib/terms';
 import { downloadText, planDxf, zoneCsv } from '../lib/exchange';
 import { buildPlanSheet } from '../lib/planSheet';
 import {
+  monoslopeSummary,
   comparisonRows,
   reportNotes,
   layoutDescription,
@@ -182,15 +183,10 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
                 <dd>
                   {pitchBandLabel(roof.pitchBand)} ({roof.source})
                 </dd>
-                <dt>High side</dt>
-                <dd>
-                  band {len(roof.highBand)}, corner {len(roof.highCornerBand)}
-                </dd>
-                <dt>{roof.pitchBand === '3-10' ? 'Low side' : 'Low side and ends'}</dt>
-                <dd>
-                  band {len(roof.lowBand)}
-                  {roof.pitchBand === '3-10' ? `, corner ${len(roof.lowCornerBand)}` : ''}
-                </dd>
+                <dt>Applied bands</dt>
+                <dd>{monoslopeSummary(roof, units).bands}</dd>
+                <dt>Applied corners</dt>
+                <dd>{monoslopeSummary(roof, units).corners}</dd>
               </>
             ) : isSteepRoofResult(roof) ? (
               <>

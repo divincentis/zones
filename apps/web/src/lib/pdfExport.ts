@@ -1,4 +1,3 @@
-import { comparisonRows, reportNotes } from './zoneDimensions';
 import type { CapturedView } from './captureView';
 import { jsPDF } from 'jspdf';
 import {
@@ -17,7 +16,14 @@ import { buildPlanSheet } from './planSheet';
 import { drawPlanSheet } from './planSheetPdf';
 import { readZoneHexes, ZONE_LABELS, type AnyZoneId } from './zoneColors';
 import { describeBranch, WALL_NAMES } from './terms';
-import { layoutDescription, calculationBasis, computeZoneTables } from './zoneDimensions';
+import {
+  monoslopeSummary,
+  comparisonRows,
+  reportNotes,
+  layoutDescription,
+  calculationBasis,
+  computeZoneTables,
+} from './zoneDimensions';
 
 const PRELIMINARY_NOTICE =
   'Preliminary — for coordination and takeoff. Not for construction. Not sealed. ' +
@@ -211,10 +217,8 @@ function drawReport(doc: jsPDF, { result, form, boardSize, units, view, zoneHexe
               `Building: ${footprint}, ${len(form.eaveHeight)} to the low eave. Monoslope roof at ${form.pitchDegrees}°, high along the ${WALL_NAMES[form.monoslopeHighSide]}.`,
               `Corner width a (walls and roof bands): ${cornerWidth(result.walls)}. Least plan dimension ${len(result.walls.a!.lMin)}.`,
               `Pitch band ${pitchBandLabel(roof.pitchBand)} (${roof.source}).`,
-              `High side: band ${len(roof.highBand)}, corner ${len(roof.highCornerBand)}. ` +
-                (roof.pitchBand === '3-10'
-                  ? `Low side: band ${len(roof.lowBand)}, corner ${len(roof.lowCornerBand)}.`
-                  : `Low side and both ends: band ${len(roof.lowBand)}.`),
+              monoslopeSummary(roof, units).bands,
+              monoslopeSummary(roof, units).corners,
               'Overhang and parapet are not modeled for monoslope roofs. Walls are built up to the roof: the high wall and the sloped side walls are in the Zone 4 and 5 areas.',
             ]
           : isSteepRoofResult(roof)

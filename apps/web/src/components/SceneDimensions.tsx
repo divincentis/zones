@@ -19,7 +19,7 @@ import { planToWorld, type Vec3 } from '../lib/vec3';
 import { DimensionLine } from './Dimension3D';
 import { LabelCollisionProvider, useCollidableLabelRef } from './LabelCollision';
 import { steppedSections, type PlanRect } from '../lib/steppedSections';
-import { fmt, fmtDoubledWidth, fmtWidth, roundUpToBoard } from '../lib/zoneDimensions';
+import { monoslopeDimensions, fmt, fmtDoubledWidth, fmtWidth, roundUpToBoard } from '../lib/zoneDimensions';
 import { DEFAULT_LENGTH_UNITS, formatLength, type LengthUnits } from '../lib/lengthFormat';
 
 /**
@@ -373,14 +373,9 @@ function MonoslopeRoofDimensions({
   const slopeExtent = slopeAxis === 'u' ? frame.length : frame.width;
   const ridgeParallelExtent = slopeAxis === 'u' ? frame.width : frame.length;
 
-  // Board-rounded band distances drive line positions (matching the actual,
-  // also-rounded 3D pieces); fmtWidth is still given the exact roof.* value
-  // for its own "(min ...)" figure.
-  const round = (n: number) => (boardSize ? roundUpToBoard(n, boardSize) : n);
-  const highBand = round(roof.highBand);
-  const highCornerBand = round(roof.highCornerBand);
-  const lowBand = round(roof.lowBand);
-  const lowCornerBand = roof.lowCornerBand > 1e-6 ? round(roof.lowCornerBand) : 0;
+  const m = roof.applied;
+  const { highBand, highCornerLength: highCornerBand, lowBand } = m;
+  const { labels } = monoslopeDimensions(roof, boardSize ?? undefined, units);
 
   // The slope-axis coordinate (x, distance from the high edge) is fixed by
   // the roof's physical geometry, not the camera. Only the ridge-parallel
@@ -400,12 +395,8 @@ function MonoslopeRoofDimensions({
     planToWorld(toWorld(x, nearRidgeCoord + dirRidge * ridgeCoord), y);
 
   const gap = Math.min(highBand, highCornerBand, maxSpan * 0.03);
-  const lowGap = Math.min(lowBand, lowCornerBand || lowBand, maxSpan * 0.06);
-  // The depth dimension's row is pushed past the corner square entirely
-  // (rather than nudged by a small multiplier) so it lands in the open
-  // Zone 2' field beyond, clear of the width dimension's column regardless
-  // of viewing angle — this roof is often viewed nearly edge-on to its
-  // high wall, which can flatten small offsets down to nothing on screen.
+  const lowGap = 'lowCornerLength' in m ? Math.min(m.lowCornerLength / 2, maxSpan * 0.06) : 0;
+  // Anchor the band dimension past the high corner when there is room.
   const depthRow = Math.min(highCornerBand + gap, ridgeParallelExtent / 2);
 
   return (
@@ -413,30 +404,36 @@ function MonoslopeRoofDimensions({
       <DimensionLine
         from={at(gap, 0)}
         to={at(gap, highCornerBand)}
-        label={`Zone 3 (high corner) = ${fmtWidth(roof.highCornerBand, boardSize ?? undefined, units)}`}
+        label={`Zone 3 (high corner) = ${labels.highCorner}`}
         color={AMBER}
       />
       <DimensionLine
         from={at(0, depthRow)}
         to={at(highBand, depthRow)}
-        label={`Zone 2/3 (high side) = ${fmtWidth(roof.highBand, boardSize ?? undefined, units)}`}
+        label={`Zone ${m.highCornersMeet ? '3' : '2/3'} (high side) = ${labels.high}`}
         color={BLUE}
       />
-      {/* Drawn at mid-edge (not near the corner) so it can't overlap the
-          low-corner dimension below — a small offset from the corner isn't
-          reliable here since this roof is often viewed nearly edge-on. */}
-      <DimensionLine
-        from={at(slopeExtent - lowBand, ridgeParallelExtent / 2)}
-        to={at(slopeExtent, ridgeParallelExtent / 2)}
-        label={`Zone 2 (low side) = ${fmtWidth(roof.lowBand, boardSize ?? undefined, units)}`}
-        color={AMBER}
-      />
-      {lowCornerBand > 1e-6 && (
+      {lowBand > 0 && (
         <DimensionLine
-          from={at(slopeExtent - lowCornerBand, lowGap)}
+          from={at(slopeExtent - lowBand, ridgeParallelExtent / 2)}
+          to={at(slopeExtent, ridgeParallelExtent / 2)}
+          label={`Zone 2 (low side) = ${labels.low}`}
+          color={AMBER}
+        />
+      )}
+      {'lowCornerDepth' in m ? (
+        <DimensionLine
+          from={at(slopeExtent - m.lowCornerDepth, lowGap)}
           to={at(slopeExtent, lowGap)}
-          label={`Zone 3 (low corner, sq.) = ${fmtWidth(roof.lowCornerBand, boardSize ?? undefined, units)}`}
+          label={`Zone 3 (low corner) = ${labels.lowCorner}`}
           color={BLUE}
+        />
+      ) : (
+        <DimensionLine
+          from={at((highBand + slopeExtent) / 2, 0)}
+          to={at((highBand + slopeExtent) / 2, m.sideDepth)}
+          label={`Zone 2 (wrap) = ${labels.side}`}
+          color={AMBER}
         />
       )}
     </group>

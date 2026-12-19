@@ -178,7 +178,8 @@ for (const [length, width, h, pitchDegrees, area] of [
         const r = analyze(length, width, h, board, 'fm1-28', { roofType: 'monoslope', pitchDegrees });
         checkRounding(r);
         expect(r.roof.pieces.reduce((sum, p) => sum + p.area, 0)).toBeCloseTo(area, 6);
-        const { pieces, ...nominal } = r.exact.roof;
+        if (r.exact.roof.kind !== 'monoslope') throw Error('Expected monoslope');
+        const { pieces, applied, ...nominal } = r.exact.roof;
         expect(r.roof).toMatchObject(nominal);
       }
     );
@@ -291,7 +292,8 @@ for (const pitchDegrees of [3.0001, 5, 9.99, 10.01, 20, 30])
             const extra = { roofType: 'monoslope', pitchDegrees, monoslopeHighSide } as const;
             const run = (board?: number) => analyze(length, width, eaveHeight, board, 'fm1-28', extra);
             const exact = run();
-            const { pieces, ...nominal } = exact.roof;
+            if (exact.roof.kind !== 'monoslope') throw Error('Expected monoslope');
+            const { pieces, applied, ...nominal } = exact.roof;
             const area = length * width;
             expect(Math.abs(pieces.reduce((sum, p) => sum + p.area, 0) - area)).toBeLessThanOrEqual(area * 1e-6);
             checkRounding(exact);

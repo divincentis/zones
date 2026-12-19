@@ -1,4 +1,4 @@
-import { rectangleMeasures, roofSlopeFactor, roundUpToBoard } from '@zones/engine';
+import { type MonoslopeRoofZoneResult, rectangleMeasures, roofSlopeFactor, roundUpToBoard } from '@zones/engine';
 import {
   isMonoslopeRoofResult,
   isSteepRoofResult,
@@ -198,6 +198,97 @@ function zoneEntries(
   );
 }
 
+// Only the engine knows where bands stop. Compare to the board target to
+// decide how to annotate the measured distance, never to position a line.
+export function monoslopeDimensions(roof: MonoslopeRoofZoneResult, board: number | undefined, units: LengthUnits) {
+  const m = roof.applied;
+  const length = (value: number) => fmt(value, units);
+  const pair = (rake: number, slope: number) => length(rake) + ' × ' + length(slope);
+  const matches = (value: number, nominal: number) =>
+    Math.abs(value - (board ? roundUpToBoard(nominal, board) : nominal)) < 1e-9;
+  function figure(label: string, formula: string, nominal: number, value: number, dimensions?: string) {
+    const rows: ZoneDimension[] = [];
+    let text: string;
+    if (!matches(value, nominal)) {
+      rows.push({ label: 'Nominal ' + label.toLowerCase(), formula, value: length(nominal) });
+      text = length(value) + ' (nom. ' + length(nominal) + ')';
+      if (!dimensions) rows.push({ label: 'Applied', value: length(value) });
+    } else {
+      text = fmtWidth(nominal, board, units);
+      rows.push({ label, formula, value: text });
+    }
+    if (dimensions) rows.push({ label: 'Applied L × B', value: dimensions });
+    return { rows, text };
+  }
+  const high = figure('High side', '2a', roof.highBand, m.highBand);
+  const wrap = 'sideDepth' in m;
+  const low = wrap
+    ? figure('Wrap band', 'a', roof.lowBand, m.sideDepth)
+    : figure('Low side', 'a', roof.lowBand, m.lowBand);
+  const zone2: ZoneDimension[] = [...(wrap || m.lowBand ? low.rows : []), ...high.rows];
+  if (wrap && m.sidesMeet)
+    zone2.push({ label: 'Wrap strips', value: 'Meet at rake midpoint. No low-edge strip or Zone 1.' });
+  const showHighPair =
+    !matches(m.highBand, roof.highBand) ||
+    !matches(m.highCornerLength, roof.highCornerBand) ||
+    !roof.pieces.some((p) => p.zoneId === '2');
+  const highCorner = figure(
+    'High corner',
+    '4a',
+    roof.highCornerBand,
+    m.highCornerLength,
+    showHighPair ? pair(m.highCornerLength, m.highBand) : undefined
+  );
+  const zone3 = [...highCorner.rows];
+  let lowCorner: string | undefined;
+  if (!wrap) {
+    const simple =
+      matches(m.lowCornerLength, roof.lowCornerBand) &&
+      matches(m.lowCornerDepth, roof.lowCornerBand) &&
+      Math.abs(roof.lowCornerBand - 2 * roof.a.a) < 1e-9;
+    if (simple) {
+      // Preserve the existing takeoff row only for a real, unclipped square.
+      lowCorner = fmtWidth(roof.lowCornerBand, board, units);
+      zone3.push({ label: 'Low corner (square)', formula: '2a', value: lowCorner });
+    } else {
+      const size = pair(m.lowCornerLength, m.lowCornerDepth);
+      zone3.push(
+        { label: 'Nominal low corner', formula: '2a', value: length(roof.lowCornerBand) },
+        { label: 'Applied L × B', value: size }
+      );
+      lowCorner = size + ' (nom. ' + length(roof.lowCornerBand) + ')';
+    }
+  }
+  return {
+    rows: { '2': zone2, '3': zone3 },
+    labels: {
+      high: high.text,
+      highCorner: highCorner.text,
+      low: m.lowBand ? low.text : undefined,
+      side: wrap ? low.text : undefined,
+      lowCorner,
+    },
+  };
+}
+
+// Corners are always given along the rake first, then across the slope.
+export function monoslopeSummary(roof: MonoslopeRoofZoneResult, units: LengthUnits) {
+  const m = roof.applied;
+  const len = (n: number) => fmt(n, units);
+  const pair = (rake: number, slope: number) =>
+    units === 'decimal' ? rake.toFixed(2) + ' x ' + len(slope) : len(rake) + ' x ' + len(slope);
+  const bands = ['high side = ' + len(m.highBand)];
+  if (m.lowBand) bands.push('low side = ' + len(m.lowBand));
+  const corners = ['high corner = ' + pair(m.highCornerLength, m.highBand)];
+  if ('sideDepth' in m) {
+    bands.push('wrap strips = ' + len(m.sideDepth));
+    if (m.sidesMeet) bands.push('strips meet at the rake midpoint, no low-edge strip or Zone 1');
+  } else {
+    corners.push('low corner = ' + pair(m.lowCornerLength, m.lowCornerDepth));
+  }
+  return { bands: bands.join(', '), corners: corners.join(', ') + ' (rake x slope)' };
+}
+
 /** Roof zones of a whole (non-stepped) building — computeZoneTables adds the wall zones. */
 function roofZoneDimensions(
   result: ComputationResult,
@@ -211,29 +302,7 @@ function roofZoneDimensions(
   // per level, so computeZoneTables goes to steppedZoneDimensions instead.
   if (isSteppedRoofResult(roof)) return out;
 
-  if (isMonoslopeRoofResult(roof)) {
-    out['2'] = [
-      {
-        label: roof.pitchBand === '3-10' ? 'Low side' : 'Wrap band',
-        formula: 'a',
-        value: fmtWidth(roof.lowBand, boardSize, units),
-      },
-      { label: 'High side', formula: '2a', value: fmtWidth(roof.highBand, boardSize, units) },
-    ];
-    out['3'] = [
-      { label: 'High corner', formula: '4a', value: fmtWidth(roof.highCornerBand, boardSize, units) },
-      ...(roof.pitchBand === '3-10'
-        ? [
-            {
-              label: 'Low corner (square)',
-              formula: '2a',
-              value: fmtWidth(roof.lowCornerBand, boardSize, units),
-            },
-          ]
-        : []),
-    ];
-    return out;
-  }
+  if (isMonoslopeRoofResult(roof)) return monoslopeDimensions(roof, boardSize, units).rows;
 
   if (isSteepRoofResult(roof) && roof.pitchBand === '45+') {
     // Wall zones on a roof: the rake strip is the wall's own `a` strip (see

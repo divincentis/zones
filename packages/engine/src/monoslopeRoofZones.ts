@@ -41,7 +41,20 @@ import { isDegenerateRect, rectArea, roundUpToBoard, type ZonePiece } from './zo
 export type MonoslopeRoofZoneId = '1' | '2' | '3';
 export type MonoslopePitchBand = '3-10' | '10-30';
 
+// Plan feet after board rounding and collisions. A missing low-edge
+// middle strip has zero depth. High corners can meet before side strips do.
+export type MonoslopeApplied = {
+  highBand: number;
+  highCornerLength: number;
+  highCornersMeet: boolean;
+  lowBand: number;
+} & (
+  | { lowCornerLength: number; lowCornerDepth: number }
+  | { sideDepth: number; sidesMeet: boolean }
+);
+
 export interface MonoslopeRoofZoneResult {
+  applied: MonoslopeApplied;
   pieces: ZonePiece[];
   a: AResult;
   pitchBand: MonoslopePitchBand;
@@ -135,6 +148,14 @@ export function computeMonoslopeRoofZones(
     });
   };
 
+  // Match the tolerance used to discard degenerate pieces.
+  const meet = (depth: number) => rakeExtent - 2 * depth <= 1e-9;
+  const highExtents = {
+    highBand: highBandGeom,
+    highCornerLength: highCornerBandGeom,
+    highCornersMeet: meet(highCornerBandGeom),
+  };
+
   // --- High edge: Zone 3' corners (2a x 4a) + Zone 2' middle band (2a) ---
   addPiece('3', { xMin: 0, xMax: highBandGeom, yMin: 0, yMax: highCornerBandGeom });
   addPiece('3', { xMin: 0, xMax: highBandGeom, yMin: rakeExtent - highCornerBandGeom, yMax: rakeExtent });
@@ -193,6 +214,12 @@ export function computeMonoslopeRoofZones(
       pieces,
       a,
       pitchBand: '3-10',
+      applied: {
+        ...highExtents,
+        lowBand: meet(lowCornerBandGeom) ? 0 : lowBandGeom,
+        lowCornerLength: lowCornerBandGeom,
+        lowCornerDepth: span - lowCornerStart,
+      },
       highBand,
       highCornerBand,
       lowBand,
@@ -219,6 +246,12 @@ export function computeMonoslopeRoofZones(
     pieces,
     a,
     pitchBand: '10-30',
+    applied: {
+      ...highExtents,
+      lowBand: meet(sideDepth) ? 0 : lowBandGeom,
+      sideDepth,
+      sidesMeet: meet(sideDepth),
+    },
     highBand,
     highCornerBand,
     lowBand,
