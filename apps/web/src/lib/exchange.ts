@@ -1,3 +1,4 @@
+import { zoneLoops } from './zoneLoops';
 import { rectFrame, type Vec2 } from '@zones/engine';
 import { DEFAULT_PROJECT, checkProject, type ProjectCheck } from './project';
 import type { PlanSheet } from './planSheet';
@@ -83,6 +84,21 @@ export function planDxf(sheet: PlanSheet): string {
   function line(layer: string, a: Vec2, b: Vec2) {
     data.push(0, 'LINE', 8, layer, 10, x(a[0]), 20, y(a[1]), 11, x(b[0]), 21, y(b[1]));
   }
+  const groups = new Map<string, Vec2[][]>();
+  data.push(
+    0,
+    'TEXT',
+    8,
+    'CALCULATION_INFO',
+    10,
+    x(0),
+    20,
+    y(0) + 12 / scale,
+    40,
+    7 / scale,
+    1,
+    pdfSafe(sheet.calculation).replace(/[^ -~]/g, '-')
+  );
   for (const p of sheet.prims) {
     if (p.kind === 'line') line(p.role === 'dim' ? 'DIMENSIONS' : 'PLAN', [p.x1, p.y1], [p.x2, p.y2]);
     else if (p.kind === 'text') {
@@ -116,11 +132,23 @@ export function planDxf(sheet: PlanSheet): string {
         21,
         ty
       );
-    } else if (p.kind === 'poly' || p.hover?.source === 'wall') {
-      const layer = p.kind === 'poly' ? 'PLAN' : 'WALL_' + p.zoneId;
-      p.points.forEach((a, i) => line(layer, a, p.points[(i + 1) % p.points.length]!));
+    } else if (p.kind === 'poly') {
+      p.points.forEach((a, i) => line('PLAN', a, p.points[(i + 1) % p.points.length]!));
+    } else if (p.hover) {
+      const layer =
+        p.hover.source.toUpperCase() +
+        '_ZONE_' +
+        p.zoneId.replace("'", '_PRIME') +
+        (p.hover.section ? '_UPPER' : '');
+      if (!groups.has(layer)) groups.set(layer, []);
+      groups.get(layer)!.push(p.points.map((v) => [x(v[0]), y(v[1])]));
     }
   }
+  for (const [layer, rectangles] of groups)
+    for (const loop of zoneLoops(rectangles)) {
+      data.push(0, 'LWPOLYLINE', 100, 'AcDbEntity', 8, layer, 100, 'AcDbPolyline', 90, loop.length, 70, 1);
+      for (const [px, py] of loop) data.push(10, px, 20, py);
+    }
   return [...data, 0, 'ENDSEC', 0, 'EOF', ''].join('\r\n');
 }
 

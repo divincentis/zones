@@ -130,3 +130,26 @@ it('ASCE22-G01 and S01 reject unsupported geometry without substitution', () => 
   ] as const)
     expect(computeZones(formWith(input), undefined, { basis: 'asce7-22' }).ok).toBe(false);
 });
+
+import { zoneLoops } from '../src/lib/zoneLoops';
+import { buildPlanSheet } from '../src/lib/planSheet';
+import { planDxf } from '../src/lib/exchange';
+it('exports closed merged loops with distinct layers and basis', () => {
+  const dxf = planDxf(buildPlanSheet(analyze(600, 1000, 30, 4), { mode: 'screen', units: 'decimal' }));
+  expect(dxf).toContain('ASCE 7-22');
+  expect(dxf).toContain('rounded (4 ft boards)');
+  expect(dxf).toContain('Engine 2.0.0');
+  expect(dxf).toContain('ROOF_ZONE_1_PRIME');
+  expect(dxf).not.toContain('WALL_ZONE');
+  expect(dxf.match(/ROOF_ZONE_3\r/g)).toHaveLength(4);
+  expect(dxf.match(/LWPOLYLINE/g)?.length).toBe(dxf.match(/\r\n70\r\n1\r\n10\r/g)?.length);
+  const box = (x: number, y: number, w: number, h: number): [number, number][] => [
+    [x, y],
+    [x + w, y],
+    [x + w, y + h],
+    [x, y + h],
+  ];
+  expect(zoneLoops([box(0, 0, 3, 1), box(0, 1, 1, 2)])[0]).toHaveLength(6);
+  expect(zoneLoops([box(0, 0, 1, 1), box(1, 1, 1, 1)])).toHaveLength(2);
+  expect(zoneLoops([box(0, 0, 3, 1), box(0, 2, 3, 1), box(0, 1, 1, 1), box(2, 1, 1, 1)])).toHaveLength(2);
+});

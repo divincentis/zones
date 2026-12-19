@@ -3,14 +3,13 @@ import {
   resolveRidgeGeometry,
   type FootprintNode,
   type Vec2,
-
   type ZonePiece,
 } from '@zones/engine';
 import { type ComputationResult } from './buildModel';
 import { formatLength, type LengthUnits } from './lengthFormat';
 import type { AnyZoneId } from './zoneColors';
 import { ZONE_LABELS } from './zoneColors';
-import type { ZoneTable } from './zoneDimensions';
+import { calculationBasis, type ZoneTable } from './zoneDimensions';
 
 /**
  * The roof plan as a drawing: the zones in plan, dimensioned, with the walls'
@@ -188,7 +187,12 @@ export function zoneRegions(grid: PlanGrid): ZoneRegion[] {
         const [i, j] = stack.pop()!;
         member[i]![j] = true;
         own.push([i, j]);
-        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        for (const [di, dj] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const) {
           const ni = i + di;
           const nj = j + dj;
           if (ni < 0 || nj < 0 || ni >= nx || nj >= ny || seen[ni]![nj]) continue;
@@ -262,7 +266,16 @@ export type PlanPrim =
       hover?: { source: 'roof' | 'wall'; section: number };
     }
   | { kind: 'poly'; points: Array<[number, number]>; role: PlanRole }
-  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; weight: number; role: PlanRole; dash?: number[] }
+  | {
+      kind: 'line';
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      weight: number;
+      role: PlanRole;
+      dash?: number[];
+    }
   | {
       kind: 'text';
       /** The point the text is centred on vertically, and anchored to horizontally. */
@@ -278,6 +291,7 @@ export type PlanPrim =
     };
 
 export interface PlanSheet {
+  calculation: string;
   width: number;
   height: number;
   /** Points per foot of plan. */
@@ -427,15 +441,8 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
 
   const { roof, building, walls, step } = result;
   const prims: PlanPrim[] = [];
-  const line = (
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    weight: number,
-    role: PlanRole,
-    dash?: number[]
-  ) => prims.push({ kind: 'line', x1, y1, x2, y2, weight, role, dash });
+  const line = (x1: number, y1: number, x2: number, y2: number, weight: number, role: PlanRole, dash?: number[]) =>
+    prims.push({ kind: 'line', x1, y1, x2, y2, weight, role, dash });
   const text = (
     x: number,
     y: number,
@@ -577,8 +584,7 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
   if (building.roofType === 'hip' && building.roof.pitchDegrees > 0) {
     const { x0, y0, x1, y1 } = boundsOf(building.vertices);
     const inset = Math.min(x1 - x0, y1 - y0) / 2;
-    const hip = (a: Vec2, b: Vec2) =>
-      line(sx(a[0]), sy(a[1]), sx(b[0]), sy(b[1]), 0.7, 'onZone', [9, 2, 1.5, 2]);
+    const hip = (a: Vec2, b: Vec2) => line(sx(a[0]), sy(a[1]), sx(b[0]), sy(b[1]), 0.7, 'onZone', [9, 2, 1.5, 2]);
     for (const p of building.vertices) {
       hip(p, [p[0] === x0 ? x0 + inset : x1 - inset, p[1] === y0 ? y0 + inset : y1 - inset]);
     }
@@ -827,7 +833,7 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
         ['Roof total', table.totals.roof],
         ['Wall total', table.totals.walls],
       ] as const) {
-        if(label==='Wall total'&&!area)continue;
+        if (label === 'Wall total' && !area) continue;
         y += 7;
         text(x0, y, label, 8, 'start', 'ink');
         text(x1, y, `${area.toFixed(1)} ft²`, 8, 'end', 'ink');
@@ -851,15 +857,14 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
   const barY = height - margin - (print ? 12 : 8);
   const barX = margin + (print ? 0 : 4);
   line(barX, barY, barX + barFeet * k, barY, 0.8, 'ink');
-  for (const f of [0, 0.5, 1]) line(barX + barFeet * k * f, barY - 3, barX + barFeet * k * f, barY + 3, 0.8, 'ink');
+  for (const f of [0, 0.5, 1])
+    line(barX + barFeet * k * f, barY - 3, barX + barFeet * k * f, barY + 3, 0.8, 'ink');
   text(barX, barY + 9, '0', 6.5, 'middle', 'muted');
   text(barX + barFeet * k, barY + 9, `${formatFeet(barFeet)} ft`, 6.5, 'middle', 'muted');
   text(
     barX + barFeet * k + 22,
     barY,
-    feetPerInch
-      ? `Scale 1 in = ${feetPerInch} ft, printed at 100% on letter. ${dimensionNote}`
-      : dimensionNote,
+    feetPerInch ? `Scale 1 in = ${feetPerInch} ft, printed at 100% on letter. ${dimensionNote}` : dimensionNote,
     7,
     'start',
     'muted'
@@ -869,6 +874,7 @@ export function buildPlanSheet(result: ComputationResult, options: PlanSheetOpti
   return {
     width,
     height,
+    calculation: calculationBasis(result) + (result.treatment.applied ? ' Zone 2 treatment in Zone 3.' : ''),
     pointsPerFoot: k,
     feetPerInch,
     toSheet: (x, y) => [sx(x), sy(y)],
