@@ -110,6 +110,18 @@ try {
     assert.match(text, /ROOF_ZONE_3/);
     console.log('Rounded FM monoslope DXF', l, w, text.length);
   }
+  await open(
+    '#v=1&roofType=monoslope&pitchDegrees=5&length=40&width=10&eaveHeight=12&monoslopeHighSide=lengthFar'
+  );
+  assert.equal(await basis.inputValue(), 'fm1-28');
+  assert.match(await page.locator('.basis-stamp').innerText(), /Exact/);
+  const leanToDownload = page.waitForEvent('download');
+  await button('DXF').click();
+  const leanTo = await leanToDownload;
+  assert.equal(leanTo.suggestedFilename(), 'wind-zones.dxf');
+  const leanToDxf = await readFile(await leanTo.path(), 'utf8');
+  assert.match(leanToDxf, /ROOF_ZONE_3/);
+  console.log('Exact FM lean-to DXF', leanToDxf.length);
   await button('2D').click();
   await page.locator('.app-view svg').first().waitFor();
   await page.locator('input[type=file]').setInputFiles({

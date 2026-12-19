@@ -54,6 +54,25 @@ for (const [length, width, eaveHeight] of [
     checkDxf(zonesFor({ length, width, eaveHeight, roofType: 'monoslope', pitchDegrees: 5 }, 8));
   });
 
+for (const [length, width, eaveHeight, pitchDegrees, monoslopeHighSide, area] of [
+  [40, 10, 12, 5, 'lengthFar', 400],
+  [213.2, 9.05, 82.5, 3.0001, 'lengthNear', 1929.46],
+  [136, 2.4, 84, 30, 'widthNear', 326.4],
+  [40, 11.9, 12, 5, 'widthFar', 476],
+  [40, 2, 12, 20, 'widthFar', 80],
+] as const)
+  it(
+    'exports exact FM monoslope ' + length + ' × ' + width + ' at ' + pitchDegrees + '° ' + monoslopeHighSide,
+    () => {
+      const form = formWith({ roofType: 'monoslope', length, width, eaveHeight, pitchDegrees, monoslopeHighSide });
+      const outcome = computeZones(form, undefined, { basis: 'fm1-28' });
+      if (!outcome.ok) throw Error(outcome.error);
+      expect(outcome.result.layout).toBe('exact');
+      expect(outcome.result.roof.pieces.reduce((sum, p) => sum + p.area, 0)).toBeCloseTo(area, 6);
+      checkDxf(outcome.result);
+    }
+  );
+
 it('rejects overlapping rectangles before tracing a zone', () => {
   expect(() =>
     zoneLoops([
@@ -73,7 +92,7 @@ it('rejects overlapping rectangles before tracing a zone', () => {
   ).toThrow(/overlap/i);
 });
 
-it('conserves signed roof area by DXF layer across 100 seeded projects', () => {
+it.each([13, 2])('conserves signed roof area by DXF layer across 100 seeded projects from %i ft', (minimum) => {
   let seed = 0x22f128;
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -95,8 +114,8 @@ it('conserves signed roof area by DXF layer across 100 seeded projects', () => {
   for (let i = 0; i < 100; i++) {
     const index = i % cases.length;
     const form = formWith({
-      length: decimal(13, 200),
-      width: decimal(13, 120),
+      length: decimal(minimum, 200),
+      width: decimal(minimum, 120),
       eaveHeight: decimal(10, 49),
       ...cases[index],
     });

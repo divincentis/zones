@@ -147,11 +147,9 @@ export function computeMonoslopeRoofZones(
     // middle band — Zone 1 steps in to fill the gap away from the corners.
     const lowCornerBand = Math.min(2 * a.a, rakeExtent / 2);
     const lowCornerBandGeom = Math.min(round(2 * a.a), rakeExtent / 2);
-    // The rake clamp does not limit depth along the slope. Stop rounded
-    // corners at the high band, whose corners cover at least as much rake.
-    const lowCornerStart = boardSize
-      ? Math.max(highBandGeom, span - lowCornerBandGeom)
-      : span - lowCornerBandGeom;
+    // On a short span the 3 ft floor on a can push low corners into
+    // the high band. Its corners already cover at least as much rake.
+    const lowCornerStart = Math.max(highBandGeom, span - lowCornerBandGeom);
     addPiece('3', { xMin: lowCornerStart, xMax: span, yMin: 0, yMax: lowCornerBandGeom });
     addPiece('3', {
       xMin: lowCornerStart,
@@ -207,9 +205,9 @@ export function computeMonoslopeRoofZones(
 
   // --- Fig 3.4.1b: low edge + both ridge-parallel edges share one
   // uniform `a`-wide Zone 2 wrap band; no separate low corner zone.
-  // The low band's span clamp cannot keep the two side strips apart
-  // on a short rake. Meet at the rake midpoint before placing the field.
-  const sideDepth = boardSize ? Math.min(lowBandGeom, rakeExtent / 2) : lowBandGeom;
+  // On a short rake the opposing strips can meet even when the low
+  // band fits along the slope. Stop each strip at the rake midpoint.
+  const sideDepth = Math.min(lowBandGeom, rakeExtent / 2);
   addPiece('2', { xMin: highBandGeom, xMax: span, yMin: rakeExtent - sideDepth, yMax: rakeExtent }); // "top"
   addPiece('2', { xMin: highBandGeom, xMax: span, yMin: 0, yMax: sideDepth }); // "bottom"
   if (rakeExtent - 2 * sideDepth > 0) {

@@ -87,8 +87,8 @@ function checkRounding(r: ReturnType<typeof analyze>) {
     function mid(d: 0 | 1) {
       const bounds = node.vertices.map((v) => v[d]);
       const edges = [...bounds, ...sets.flat().flatMap((p) => p.vertices.map((v) => v[d]))].sort((a, b) => a - b);
-      expect(edges[0]).toBeCloseTo(Math.min(...bounds), 8);
-      expect(edges.at(-1)).toBeCloseTo(Math.max(...bounds), 8);
+      expect(Math.abs(edges[0]! - Math.min(...bounds))).toBeLessThanOrEqual(1e-9);
+      expect(Math.abs(edges.at(-1)! - Math.max(...bounds))).toBeLessThanOrEqual(1e-9);
       return edges.slice(1).flatMap((v, i) => (v - edges[i]! > 1e-9 ? [(v + edges[i]!) / 2] : []));
     }
     const xs = mid(0),
@@ -276,3 +276,30 @@ for (const basis of ['fm1-28', 'asce7-22'] as const)
       fm ? /ASCE/i : /FM|3[.]2[.]2/i
     );
   });
+
+// The 3 ft floor on a can cause collisions even with boards off. Swap L/B
+// for every high edge so the narrow dimension tests both span and rake.
+for (const pitchDegrees of [3.0001, 5, 9.99, 10.01, 20, 30])
+  for (const eaveHeight of [12, 82.5])
+    it('FM narrow monoslope coverage at ' + pitchDegrees + '° and ' + eaveHeight + ' ft eave', () => {
+      for (const narrow of [2, 5.9, 6, 6.1, 9, 11.9, 12, 12.1, 13])
+        for (const [length, width] of [
+          [narrow, 40],
+          [40, narrow],
+        ] as const)
+          for (const monoslopeHighSide of ['lengthNear', 'lengthFar', 'widthNear', 'widthFar'] as const) {
+            const extra = { roofType: 'monoslope', pitchDegrees, monoslopeHighSide } as const;
+            const run = (board?: number) => analyze(length, width, eaveHeight, board, 'fm1-28', extra);
+            const exact = run();
+            const { pieces, ...nominal } = exact.roof;
+            const area = length * width;
+            expect(Math.abs(pieces.reduce((sum, p) => sum + p.area, 0) - area)).toBeLessThanOrEqual(area * 1e-6);
+            checkRounding(exact);
+            for (const board of [4, 8, 16]) {
+              const rounded = run(board);
+              expect(rounded.exact.roof).toEqual(exact.roof);
+              expect(rounded.roof).toMatchObject(nominal);
+              checkRounding(rounded);
+            }
+          }
+    });
