@@ -20,12 +20,15 @@ export function zoneLoops(rectangles: Vec2[][]): Vec2[][] {
     if (!edges.has(a)) edges.set(a, new Set());
     edges.get(a)!.add(b);
   }
+  const occupied = new Set<number>();
   for (const rect of rectangles) {
     const ix = rect.map((p) => xs.indexOf(Number(p[0].toFixed(8)))),
       iy = rect.map((p) => ys.indexOf(Number(p[1].toFixed(8))));
     for (let y = Math.min(...iy); y < Math.max(...iy); y++)
       for (let x = Math.min(...ix); x < Math.max(...ix); x++) {
         const a = y * stride + x;
+        if (occupied.has(a)) throw Error('Overlapping zone rectangles at (' + xs[x] + ', ' + ys[y] + ') ft.');
+        occupied.add(a);
         edge(a, a + 1);
         edge(a + 1, a + 1 + stride);
         edge(a + 1 + stride, a + stride);

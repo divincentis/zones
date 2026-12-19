@@ -43,6 +43,8 @@ try {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('zones.autosave')).form.length === 125);
   await button('History').click();
   await page.getByRole('button', { name: /Restore .*999/ }).click();
+  // The editable text follows the restored project in a React effect.
+  await length.and(page.locator('input[value="999"]')).waitFor();
   assert.equal(await length.inputValue(), '999');
   assert.equal(await basis.inputValue(), 'asce7-22');
   assert.equal(await page.getByLabel('Drawing and export').inputValue(), 'exact');
@@ -90,6 +92,24 @@ try {
     }
     console.log(file.suggestedFilename(), data.length);
   }
+  for (const [l, w, h] of [
+    [81, 14.8, 45.9],
+    [59, 15.8, 9.8],
+  ]) {
+    await open(
+      '#v=1&roofType=monoslope&pitchDegrees=5&boardSize=8&length=' + l + '&width=' + w + '&eaveHeight=' + h
+    );
+    assert.equal(await basis.inputValue(), 'fm1-28');
+    assert.equal(await page.getByLabel('Drawing and export').inputValue(), 'rounded');
+    const pending = page.waitForEvent('download');
+    await button('DXF').click();
+    const file = await pending;
+    assert.equal(file.suggestedFilename(), 'wind-zones.dxf');
+    const text = await readFile(await file.path(), 'utf8');
+    assert.match(text, /LWPOLYLINE/);
+    assert.match(text, /ROOF_ZONE_3/);
+    console.log('Rounded FM monoslope DXF', l, w, text.length);
+  }
   await button('2D').click();
   await page.locator('.app-view svg').first().waitFor();
   await page.locator('input[type=file]').setInputFiles({
@@ -118,6 +138,22 @@ try {
   assert.equal(await length.inputValue(), '150');
   assert.equal(await basis.inputValue(), 'asce7-22');
   assert.doesNotMatch(await page.locator('.results').innerText(), /Wall total|FM Global/);
+  // Simulate browser download failures and verify each handler reports the error.
+  await page.evaluate(() => {
+    URL.createObjectURL = () => {
+      throw Error('Download blocked');
+    };
+  });
+  for (const name of ['CSV', 'DXF', 'Export PDF']) {
+    await button(name).click();
+    const format = name === 'Export PDF' ? 'PDF' : name;
+    await page
+      .getByRole('alert')
+      .filter({ hasText: format + ' export failed. Download blocked' })
+      .waitFor();
+  }
+  await page.reload();
+  await button('I Understand').click();
   await page.setViewportSize({ width: 390, height: 844 });
   await button('Building').click();
   await length.fill('100');

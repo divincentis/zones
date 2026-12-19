@@ -62,6 +62,21 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
 
   const comparison = comparisonRows(result, units);
   const notes = reportNotes(result);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportTable = (format: 'CSV' | 'DXF') => {
+    setExportError(null);
+    try {
+      if (format === 'CSV') {
+        downloadText('wind-zones.csv', zoneCsv(tables, [basis, ...notes].join(' '), comparison), 'text/csv');
+      } else {
+        const sheet = buildPlanSheet(result, { mode: 'screen', units, page: { width: 1200, height: 900 } });
+        downloadText('wind-zones.dxf', planDxf(sheet), 'application/dxf');
+      }
+    } catch (error) {
+      setExportError(format + ' export failed. ' + (error instanceof Error ? error.message : String(error)));
+    }
+  };
+
   const copyTables = async () => {
     try {
       await navigator.clipboard.writeText(
@@ -324,34 +339,15 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
       ))}
 
       <p style={{ fontSize: 12 }}>{basis}</p>
+      {exportError && <p role="alert">{exportError}</p>}
       <div className="results-actions">
         <button type="button" onClick={copyTables}>
           Copy table
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            downloadText('wind-zones.csv', zoneCsv(tables, [basis, ...notes].join(' '), comparison), 'text/csv')
-          }
-        >
+        <button type="button" onClick={() => exportTable('CSV')}>
           CSV
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            downloadText(
-              'wind-zones.dxf',
-              planDxf(
-                buildPlanSheet(result, {
-                  mode: 'screen',
-                  units,
-                  page: { width: 1200, height: 900 },
-                })
-              ),
-              'application/dxf'
-            )
-          }
-        >
+        <button type="button" onClick={() => exportTable('DXF')}>
           DXF
         </button>
         <span role="status">

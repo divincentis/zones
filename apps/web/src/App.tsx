@@ -62,7 +62,7 @@ class ViewBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   }
 }
 
-type ExportState = 'idle' | 'working' | 'done' | 'failed';
+type ExportState = 'idle' | 'working' | 'done' | { error: string };
 
 /**
  * The three panels. Side by side on a wide screen; on a phone only one is
@@ -191,6 +191,12 @@ export function App() {
     setHovered(null);
   }, [outcome, units]);
 
+  useEffect(() => {
+    if (exporting !== 'done') return;
+    const timer = window.setTimeout(() => setExporting('idle'), 5000);
+    return () => window.clearTimeout(timer);
+  }, [exporting]);
+
   // The PDF writer is the other heavy piece, wanted only when asked for.
   const exportPdf = async () => {
     if (!outcome.ok) return;
@@ -202,10 +208,9 @@ export function App() {
       // plan there is no framed view, so it leads with the plan.
       exportZonePdf(snapshot, outcome.result, form, activeBoard ?? undefined, units, APP_VERSION);
       setExporting('done');
-    } catch {
-      setExporting('failed');
+    } catch (error) {
+      setExporting({ error: error instanceof Error ? error.message : String(error) });
     }
-    window.setTimeout(() => setExporting('idle'), 5000);
   };
 
   const handleHover = (info: HoverInfo | null) => {
@@ -363,13 +368,11 @@ export function App() {
           <div className="view-export">
             {outcome.ok && (
               <>
-                <span role="status">
-                  {exporting === 'done'
-                    ? 'PDF saved'
-                    : exporting === 'failed'
-                      ? 'The PDF could not be made — reload and try again'
-                      : ''}
-                </span>
+                {typeof exporting === 'object' ? (
+                  <span role="alert">PDF export failed. {exporting.error}</span>
+                ) : (
+                  <span role="status">{exporting === 'done' ? 'PDF saved' : ''}</span>
+                )}
                 <button
                   type="button"
                   className="view-button view-button-primary"
