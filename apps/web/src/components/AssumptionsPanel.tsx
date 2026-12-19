@@ -64,7 +64,7 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
     setExportError(null);
     try {
       if (format === 'CSV') {
-        downloadText('wind-zones.csv', zoneCsv(tables, [basis, ...notes].join(' '), comparison), 'text/csv');
+        downloadText('wind-zones.csv', zoneCsv(tables, basis, comparison, notes), 'text/csv');
       } else {
         const sheet = buildPlanSheet(result, { mode: 'screen', units, page: { width: 1200, height: 900 } });
         downloadText('wind-zones.dxf', planDxf(sheet), 'application/dxf');

@@ -39,7 +39,13 @@ export function importFootprint(text: string): ProjectCheck {
   }
 }
 
-export function zoneCsv(tables: ZoneTable[], basis: string, comparison: string[][] = []): string {
+/** Zone rows carry the short calculation basis; assumptions and warnings follow as rows of their own. */
+export function zoneCsv(
+  tables: ZoneTable[],
+  basis: string,
+  comparison: string[][] = [],
+  notes: string[] = []
+): string {
   const rows = [['Section', 'Elevation (ft)', 'Zone', 'Area (sq ft)', 'Basis']];
   for (const t of tables) {
     const add = (name: string, area: number) =>
@@ -49,6 +55,7 @@ export function zoneCsv(tables: ZoneTable[], basis: string, comparison: string[]
     if (t.totals.walls) add('Wall total', t.totals.walls);
   }
   if (comparison.length) rows.push([], ...comparison);
+  if (notes.length) rows.push([], ...notes.map((note) => ['Note', note]));
   return (
     rows.map((row) => row.map((cell) => '"' + cell.replaceAll('"', '""') + '"').join(',')).join('\r\n') + '\r\n'
   );

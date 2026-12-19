@@ -121,14 +121,15 @@ export function App() {
     const input = treatable ? building : { ...building, applyParapetTreatment: false };
     return computeZones(input, boardSize ?? undefined, { basis, layout });
   }, [building, boardSize, basis, layout]);
+  // Whether FM 1-28 could zone what ASCE rejects; only asked while the ASCE error is showing.
+  const fmCanZone = useMemo(
+    () => !outcome.ok && basis === 'asce7-22' && computeZones(building, boardSize ?? undefined).ok,
+    [outcome, basis, building, boardSize]
+  );
   const project = useMemo(
     () => ({ form, boardSize, units, basis, layout, engineVersion: ENGINE_VERSION }),
     [form, boardSize, units, basis, layout]
   );
-  useEffect(() => {
-    setHovered(null);
-    setTouched(null);
-  }, [outcome]);
   const checkpoint = useRef<Project | undefined>(initial.project);
   const lastSaved = useRef(initial.project);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -150,6 +151,8 @@ export function App() {
       if (saved) {
         lastSaved.current = project;
         checkpoint.current = undefined;
+        // Stored with the current engine now, so the legacy-rules notice has served its purpose.
+        setSavedEngine(ENGINE_VERSION);
         if (initial.hadLink && window.location.hash) clearLinkFromAddress();
       }
     };
@@ -431,7 +434,7 @@ export function App() {
           <div className="app-error" role="alert">
             <h2>This building can&apos;t be zoned yet</h2>
             <p>{outcome.error}</p>
-            {basis === 'asce7-22' && computeZones(building, boardSize ?? undefined).ok && (
+            {fmCanZone && (
               <button className="view-button" onClick={() => setBasis('fm1-28')}>
                 Switch to FM 1-28
               </button>

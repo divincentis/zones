@@ -36,8 +36,6 @@ import { isDegenerateRect, rectArea, roundUpToBoard, type ZonePiece } from './zo
 
 export type TallRoofZoneId = '1' | '2' | '3';
 
-/** FM 1-28 Table 3.2.2f, note 2 (p.25) — the same threshold as Table 3.2.2a's. */
-
 export interface TallRoofZoneResult {
   pieces: ZonePiece[];
   /** 10% of the lesser plan dimension, floored at 3 ft — Zone 2 width and Zone 3 leg thickness, before collision clamping. */
