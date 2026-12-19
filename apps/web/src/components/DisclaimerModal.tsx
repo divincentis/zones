@@ -37,21 +37,19 @@ export function DisclaimerModal({ onAcknowledge }: DisclaimerModalProps) {
           FOR VISUALIZATION ONLY — NOT A DESIGN TOOL
         </h2>
         <p style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-secondary)', margin: '0 0 12px' }}>
-          This tool renders an approximate graphical representation of wind zone geometry based on
-          the zone figures in FM Global Property Loss Prevention Data Sheet 1-28, Wind Design. It
-          does not calculate wind pressures, does not account for every building
-          configuration, exception, or local amendment, and its output has not been independently
-          verified.
+          This tool renders an approximate graphical representation of wind zone geometry based on selected ASCE
+          7-22 roof figures or FM Global Data Sheet 1-28. ASCE coverage is preliminary and based on partial
+          references. It does not calculate wind pressures, does not account for every building configuration,
+          exception, or local amendment, and its output has not been independently verified.
         </p>
         <p style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-secondary)', margin: '0 0 12px' }}>
-          Do not rely on it for design, fastener or attachment patterns, product selection,
-          submittals, permitting, or construction. All zone layouts must be independently
-          determined and verified by a licensed design professional using the governing code and
-          the actual project documents.
+          Do not rely on it for design, fastener or attachment patterns, product selection, submittals, permitting,
+          or construction. All zone layouts must be independently determined and verified by a licensed design
+          professional using the governing code and the actual project documents.
         </p>
         <p style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-secondary)', margin: '0 0 20px' }}>
-          Provided "as is," without warranty of any kind, express or implied. Page creator assumes
-          no liability for any use of or reliance on this tool.
+          Provided "as is," without warranty of any kind, express or implied. Page creator assumes no liability for
+          any use of or reliance on this tool.
         </p>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button

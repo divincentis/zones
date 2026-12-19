@@ -1,5 +1,5 @@
 import { rectFrame, type Vec2 } from '@zones/engine';
-import { checkProject, type ProjectCheck } from './project';
+import { DEFAULT_PROJECT, checkProject, type ProjectCheck } from './project';
 import type { PlanSheet } from './planSheet';
 import type { ZoneTable } from './zoneDimensions';
 import { ZONE_LABELS } from './zoneColors';
@@ -32,7 +32,7 @@ export function importFootprint(text: string): ProjectCheck {
       return [x * scale, y * scale];
     });
     const { length, width } = rectFrame(points);
-    return checkProject({ form: { projectName: doc.name ?? '', length, width } });
+    return checkProject({ ...DEFAULT_PROJECT, form: { projectName: doc.name ?? '', length, width } });
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Invalid drawing' };
   }

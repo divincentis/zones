@@ -4,12 +4,7 @@ import type { RoofType } from '@zones/engine';
 import { isPlainNumber, parseFeet } from '../lib/feetInches';
 import { formatLength, type LengthUnits } from '../lib/lengthFormat';
 import { WALL_NAMES } from '../lib/terms';
-import type {
-  FormState,
-  MonoslopeHighSideChoice,
-  RidgeAxisChoice,
-  StepEdgeChoice,
-} from '../lib/buildModel';
+import type { FormState, MonoslopeHighSideChoice, RidgeAxisChoice, StepEdgeChoice } from '../lib/buildModel';
 
 interface Props {
   form: FormState;
@@ -18,6 +13,7 @@ interface Props {
   units: LengthUnits;
   onUnitsChange: (units: LengthUnits) => void;
   /** Board width (ft) to round zone widths up to for takeoff. null = off. */
+  asce: boolean;
   boardSize: number | null;
   onBoardSizeChange: (boardSize: number | null) => void;
 }
@@ -223,9 +219,17 @@ function PitchField({ pitchDegrees, onChange }: { pitchDegrees: number; onChange
   );
 }
 
-export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardSizeChange, units, onUnitsChange }: Props) {
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
-    onChange({ ...form, [key]: value });
+export function BuildingForm({
+  asce,
+  form,
+  onChange,
+  onNameChange,
+  boardSize,
+  onBoardSizeChange,
+  units,
+  onUnitsChange,
+}: Props) {
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => onChange({ ...form, [key]: value });
 
   // A hidden, invalid pitch must not prevent a flat building being saved.
   const flatPitch = form.pitchDegrees >= 0 && form.pitchDegrees < 90 ? form.pitchDegrees : 0;
@@ -241,11 +245,21 @@ export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardS
 
   return (
     <div>
-      <h2 style={{ fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--text-secondary)', margin: '0 0 12px' }}>
+      <h2
+        style={{
+          fontSize: 13,
+          textTransform: 'uppercase',
+          letterSpacing: 0.5,
+          color: 'var(--text-secondary)',
+          margin: '0 0 12px',
+        }}
+      >
         Building — {stepped ? 'Stepped (two sections)' : 'Rectangle'}
       </h2>
       <div style={ROW_STYLE}>
-        <label style={LABEL_STYLE} htmlFor="field-project-name">Project name</label>
+        <label style={LABEL_STYLE} htmlFor="field-project-name">
+          Project name
+        </label>
         <input
           id="field-project-name"
           type="text"
@@ -283,7 +297,9 @@ export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardS
 
       {!stepped && (
         <div style={ROW_STYLE}>
-          <label style={LABEL_STYLE} htmlFor="field-roof-type">Roof type</label>
+          <label style={LABEL_STYLE} htmlFor="field-roof-type">
+            Roof type
+          </label>
           <select
             id="field-roof-type"
             style={FIELD_STYLE}
@@ -304,7 +320,9 @@ export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardS
       {stepped && (
         <>
           <div style={ROW_STYLE}>
-            <label style={LABEL_STYLE} htmlFor="field-attaches-to-wall">Section 2 is against the</label>
+            <label style={LABEL_STYLE} htmlFor="field-attaches-to-wall">
+              Section 2 is against the
+            </label>
             <select
               id="field-attaches-to-wall"
               style={FIELD_STYLE}
@@ -349,14 +367,20 @@ export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardS
             onChange={(v) => set('stepParapetHeight', v)}
           />
           <div style={{ ...NOTE_STYLE, marginBottom: 14 }}>
-            The two roofs are{' '}
-            <strong>{formatLength(Math.abs(form.stepEaveHeight - form.eaveHeight), units)}</strong> apart, so they
-            are zoned as{' '}
-            {Math.abs(form.stepEaveHeight - form.eaveHeight) >= 10
-              ? 'two separate roofs (10 ft or more: Fig. 3.2.2b)'
-              : 'one roof over the whole footprint (under 10 ft: Fig. 3.2.2c)'}
-            . Both sections are flat: FM 1-28 has no figure for a pitched roof where sections meet. The sections
-            have to share a length of wall, and overhangs are not modeled there.
+            {asce ? (
+              'ASCE stepped roofs are pending verification.'
+            ) : (
+              <>
+                The two roofs are{' '}
+                <strong>{formatLength(Math.abs(form.stepEaveHeight - form.eaveHeight), units)}</strong> apart, so
+                they are zoned as{' '}
+                {Math.abs(form.stepEaveHeight - form.eaveHeight) >= 10
+                  ? 'two separate roofs (10 ft or more: Fig. 3.2.2b)'
+                  : 'one roof over the whole footprint (under 10 ft: Fig. 3.2.2c)'}
+                . Both sections are flat: FM 1-28 has no figure for a pitched roof where sections meet. The
+                sections have to share a length of wall, and overhangs are not modeled there.
+              </>
+            )}
           </div>
         </>
       )}
@@ -365,7 +389,9 @@ export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardS
         <>
           <PitchField pitchDegrees={form.pitchDegrees} onChange={(v) => set('pitchDegrees', v)} />
           <div style={ROW_STYLE}>
-            <label style={LABEL_STYLE} htmlFor="field-ridge-orientation">Ridge runs</label>
+            <label style={LABEL_STYLE} htmlFor="field-ridge-orientation">
+              Ridge runs
+            </label>
             <select
               id="field-ridge-orientation"
               style={FIELD_STYLE}
@@ -377,9 +403,11 @@ export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardS
             </select>
           </div>
           <div style={{ ...NOTE_STYLE, marginBottom: 14 }}>
-            {form.roofType === 'hip'
-              ? 'FM 1-28 has no figure for hip roofs, so one can only be zoned at 7° or less, where it is treated as low-slope. All four sides have equal pitch.'
-              : 'At 7° or less a gable is zoned as low-slope. Above 45° it is zoned as wall construction, Zones 4 and 5 (FM 1-28 §3.4.6).'}{' '}
+            {asce
+              ? 'ASCE preview supports slopes through 7° at eave heights up to 60 ft.'
+              : form.roofType === 'hip'
+                ? 'FM 1-28 has no figure for hip roofs, so one can only be zoned at 7° or less, where it is treated as low-slope. All four sides have equal pitch.'
+                : 'At 7° or less a gable is zoned as low-slope. Above 45° it is zoned as wall construction, Zones 4 and 5 (FM 1-28 §3.4.6).'}{' '}
             Parapets and overhangs are not modeled on pitched roofs.
           </div>
         </>
@@ -389,7 +417,9 @@ export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardS
         <>
           <PitchField pitchDegrees={form.pitchDegrees} onChange={(v) => set('pitchDegrees', v)} />
           <div style={ROW_STYLE}>
-            <label style={LABEL_STYLE} htmlFor="field-high-side">High side is the</label>
+            <label style={LABEL_STYLE} htmlFor="field-high-side">
+              High side is the
+            </label>
             <select
               id="field-high-side"
               style={FIELD_STYLE}
@@ -404,17 +434,26 @@ export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardS
             </select>
           </div>
           <div style={{ ...NOTE_STYLE, marginBottom: 14 }}>
-            At 3° or less a monoslope is zoned as low-slope; from there to 30° it has its own figures (FM 1-28
-            Fig. 3.4.1a/b), and steeper than 30° it cannot be zoned. Parapets and overhangs are not modeled on
-            pitched roofs.
+            {asce
+              ? 'ASCE preview uses the low eave through 3° and 60 ft.'
+              : 'FM treats slopes through 3° as low-slope and covers monoslope roofs through 30°.'}{' '}
+            Parapets and overhangs are not modeled on pitched roofs.
           </div>
         </>
       )}
 
       {isFlat && (
         <>
-          <NumberField label="Parapet height (ft)" value={form.parapetHeight} onChange={(v) => set('parapetHeight', v)} />
-          <NumberField label="Overhang depth (ft)" value={form.overhangDepth} onChange={(v) => set('overhangDepth', v)} />
+          <NumberField
+            label="Parapet height (ft)"
+            value={form.parapetHeight}
+            onChange={(v) => set('parapetHeight', v)}
+          />
+          <NumberField
+            label="Overhang depth (ft)"
+            value={form.overhangDepth}
+            onChange={(v) => set('overhangDepth', v)}
+          />
         </>
       )}
 
@@ -425,7 +464,7 @@ export function BuildingForm({ form, onChange, onNameChange, boardSize, onBoardS
             checked={boardSize !== null}
             onChange={(e) => onBoardSizeChange(e.target.checked ? 4 : null)}
           />
-          <span style={{ fontSize: 12 }}>Round roof bands up to whole boards</span>
+          <span style={{ fontSize: 12 }}>Compare whole-board takeoff</span>
         </label>
         {boardSize !== null && (
           <>

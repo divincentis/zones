@@ -101,7 +101,7 @@ it('imports a rotated rectangle in drawing units and refuses ambiguous or skewed
         entities,
       })
     );
-  expect(read(loop)).toMatchObject({ ok: true, project: { form: { length: 100, width: 50 } } });
+  expect(read(loop)).toMatchObject({ ok: true, project: { basis: 'asce7-22', form: { length: 100, width: 50 } } });
   expect(read(loop, loop).ok).toBe(false);
   expect(read({ ...loop, bulges: [1, 0, 0, 0] }).ok).toBe(false);
   loop.points[2]!.y++;
