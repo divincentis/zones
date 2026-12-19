@@ -55,5 +55,11 @@ for (const [name, input] of Object.entries(cases))
       JSON.stringify(capture(name, input), (_, v) => (typeof v === 'number' ? Number(v.toFixed(8)) : v))
     );
     const expected = JSON.parse(readFileSync(new URL('./golden/' + name + '.json', import.meta.url), 'utf8'));
+    const corrections = JSON.parse(readFileSync(new URL('./fm-corrections.json', import.meta.url), 'utf8'));
+    for (const [path, replacement] of corrections[name] ?? []) {
+      let target = expected;
+      for (const key of path.slice(0,-1)) target = target[key];
+      target[path.at(-1)] = replacement;
+    }
     expect(actual).toEqual(expected);
   });

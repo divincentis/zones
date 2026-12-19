@@ -1,4 +1,4 @@
-import { roofSlopeFactor, roundUpToBoard } from '@zones/engine';
+import { rectangleMeasures, roofSlopeFactor, roundUpToBoard } from '@zones/engine';
 import {
   isMonoslopeRoofResult,
   isSteepRoofResult,
@@ -261,77 +261,43 @@ function roofZoneDimensions(
     return out;
   }
 
-  if (isTallRoofResult(roof)) {
-    // Fig. 3.2.2f — mirrors RoofDimensions in Scene3D.tsx. Clamped the way
-    // the engine clamps them, so a small roof shows what was actually built.
-    const band = Math.min(roof.a, roof.roofWidth / 2);
-    const leg = Math.min(roof.cornerLeg, roof.roofLength / 2);
-    const bandForField = boardSize ? Math.min(roundUpToBoard(roof.a, boardSize), roof.roofWidth / 2) : band;
-    if (roof.pieces.some((p) => p.zoneId === '3')) {
-      out['3'] = [
-        { label: 'Leg width', formula: 'a', value: fmtWidth(band, boardSize, units) },
-        { label: 'Leg length', formula: '2a', value: fmtWidth(leg, boardSize, units) },
-      ];
+  const m = rectangleMeasures(roof, boardSize);
+  const tall = isTallRoofResult(roof);
+  const shown = (value: number, nominal: number) =>
+    boardSize && value > nominal ? fmtWidth(nominal, boardSize, units) : fmt(value, units);
+  if (m.zone3 && m.zone2) {
+    out['3'] = [{ label: 'Leg width', formula: tall ? 'a' : '0.2h', value: shown(m.strip, m.thickness.nominal) }];
+    if (m.layout !== 'Continuous corner perimeter') {
+      if (m.leg.x === m.leg.target && m.leg.y === m.leg.target)
+        out['3'].push({
+          label: 'Leg length',
+          formula: tall ? '2a' : '0.6h',
+          value: shown(m.leg.x, m.leg.nominal),
+        });
+      else
+        out['3'].push(
+          { label: 'Nominal leg', formula: tall ? '2a' : '0.6h', value: fmt(m.leg.nominal, units) },
+          { label: 'Applied L × B', value: fmt(m.leg.x, units) + ' × ' + fmt(m.leg.y, units) }
+        );
     }
-    if (roof.pieces.some((p) => p.zoneId === '1')) {
-      out['2'] = [{ label: 'Width', formula: 'a', value: fmtWidth(band, boardSize, units) }];
-      out['1'] = [{ label: 'Width', formula: 'B - 2a', value: fmt(Math.max(0, roof.roofWidth - 2 * bandForField), units) }];
-    }
-    return out;
   }
-
-  // Low-slope (flat) — mirrors RoofDimensions in Scene3D.tsx.
-  const dEdgeX = Math.min(roof.dEdge, roof.roofLength / 2);
-  const dEdgeY = Math.min(roof.dEdge, roof.roofWidth / 2);
-  const legW = Math.min(roof.legWidth, dEdgeX, dEdgeY);
-
-  // Zone 1/1' is whatever's left after the edge band(s) — never a width in
-  // its own right. Board-rounding pushes the edge band further in (it only
-  // ever grows), so the field/interior residual can only shrink in response;
-  // it must never be rounded up on its own, or it visibly grows instead.
-  // Deriving it from the *rounded* edge distance (rather than rounding the
-  // already-exact residual) is what keeps the direction correct, and what
-  // makes this figure match the actual (also board-rounded) 3D geometry.
-  const dEdgeYForInterior = boardSize ? Math.min(roundUpToBoard(roof.dEdge, boardSize), roof.roofWidth / 2) : dEdgeY;
-  const dIntX = boardSize
-    ? Math.min(roundUpToBoard(roof.dInterior, boardSize), roof.roofLength / 2)
-    : Math.min(roof.dInterior, roof.roofLength / 2);
-  const dIntY = boardSize
-    ? Math.min(roundUpToBoard(roof.dInterior, boardSize), roof.roofWidth / 2)
-    : Math.min(roof.dInterior, roof.roofWidth / 2);
-  const zone1PrimeWidth = Math.max(0, roof.roofWidth - 2 * dIntY);
-  const zone1PrimeLength = Math.max(0, roof.roofLength - 2 * dIntX);
-  const zone1Width = Math.max(0, roof.roofWidth - 2 * dEdgeYForInterior);
-
-  const zone1Exists = roof.pieces.some((p) => p.zoneId === '1' || p.zoneId === "1'");
-  const zone3Exists = roof.pieces.some((p) => p.zoneId === '3');
-
-  if (zone3Exists) {
-    out['3'] = [
-      { label: 'Leg width', formula: '0.2h', value: fmtWidth(legW, boardSize, units) },
-      { label: 'Leg length', formula: '0.6h', value: fmtWidth(dEdgeX, boardSize, units) },
-    ];
-  }
-  if (zone1Exists) {
-    out['2'] = [{ label: 'Width', formula: '0.6h', value: fmtWidth(dEdgeY, boardSize, units) }];
-    // With a Zone 1' beyond it, Zone 1 is the ring band between the 0.6h and
-    // 1.2h lines rather than the whole inner residual — mirroring the pair of
-    // call-outs RoofDimensions draws for that case.
-    out['1'] = roof.hasZone1Prime
-      ? [
-          {
-            label: 'Width',
-            formula: '1.2h - 0.6h',
-            value: fmt(Math.max(0, dIntY - dEdgeYForInterior), units),
-          },
-        ]
-      : [{ label: 'Width', formula: 'B - 2(0.6h)', value: fmt(zone1Width, units) }];
-    if (roof.hasZone1Prime) {
+  if (m.field || m.prime) {
+    out['2'] = [{ label: 'Width', formula: tall ? 'a' : '0.6h', value: shown(m.band.y, m.band.nominal) }];
+    if (m.field)
+      out['1'] = m.prime
+        ? [{ label: 'Width', formula: '1.2h - 0.6h', value: fmt(m.inner.y - m.band.y, units) }]
+        : [
+            {
+              label: 'Width',
+              formula: tall ? 'B - 2a' : 'B - 2(0.6h)',
+              value: fmt(roof.roofWidth - 2 * m.band.y, units),
+            },
+          ];
+    if (m.prime)
       out["1'"] = [
-        { label: 'Width', formula: 'B - 2(1.2h)', value: fmt(zone1PrimeWidth, units) },
-        { label: 'Length', formula: 'L - 2(1.2h)', value: fmt(zone1PrimeLength, units) },
+        { label: 'Width', formula: 'B - 2(1.2h)', value: fmt(roof.roofWidth - 2 * m.inner.y, units) },
+        { label: 'Length', formula: 'L - 2(1.2h)', value: fmt(roof.roofLength - 2 * m.inner.x, units) },
       ];
-    }
   }
   return out;
 }
@@ -364,8 +330,16 @@ function steppedZoneDimensions(
     push('2', { label: 'Width', formula: tall ? 'a' : '0.6h', value: fmtWidth(region.dEdge, boardSize, units) });
   }
   if (extents['3']) {
-    push('3', { label: 'Leg width', formula: tall ? 'a' : '0.2h', value: fmtWidth(region.legWidth, boardSize, units) });
-    push('3', { label: 'Leg length', formula: tall ? '2a' : '0.6h', value: fmtWidth(region.legLength, boardSize, units) });
+    push('3', {
+      label: 'Leg width',
+      formula: tall ? 'a' : '0.2h',
+      value: fmtWidth(region.legWidth, boardSize, units),
+    });
+    push('3', {
+      label: 'Leg length',
+      formula: tall ? '2a' : '0.6h',
+      value: fmtWidth(region.legLength, boardSize, units),
+    });
   }
 
   const zone1 = extents['1'];
@@ -411,4 +385,37 @@ function addWallDimensions(
 export function calculationBasis(result: ComputationResult): string {
   const walls = [...new Set([result.walls.source, result.step?.upperWalls.source].filter(Boolean))];
   return `${result.reference.standard} (${result.reference.revision} revision). Roof — ${result.roof.source}. Walls — ${walls.join(', ')}.`;
+}
+
+export function layoutDescription(result: ComputationResult, board: number | undefined, units: LengthUnits) {
+  const r = result.roof;
+  if (r.kind !== 'lowSlope' && r.kind !== 'tall') return '';
+  const m = rectangleMeasures(r, board);
+  const f = (v: number) => fmt(v, units);
+  switch (m.layout) {
+    case 'Entire roof corner':
+      return 'The entire roof is Zone 3.';
+    case 'Continuous corner perimeter':
+      return (
+        'Zone 3 forms a continuous ' +
+        f(m.strip) +
+        ' perimeter around a ' +
+        f(r.roofLength - 2 * m.strip) +
+        ' × ' +
+        f(r.roofWidth - 2 * m.strip) +
+        ' Zone 2 interior.'
+      );
+    case 'Opposing corners meet':
+      return (
+        'Zone 3 strips are ' +
+        f(m.strip) +
+        ' wide with nominal ' +
+        f(m.leg.nominal) +
+        ' legs. Opposing corners meet across the ' +
+        f(Math.min(r.roofLength, r.roofWidth)) +
+        ' dimension.'
+      );
+    default:
+      return m.layout;
+  }
 }

@@ -16,7 +16,7 @@ import { buildPlanSheet } from './planSheet';
 import { drawPlanSheet } from './planSheetPdf';
 import { readZoneHexes, ZONE_LABELS, type AnyZoneId } from './zoneColors';
 import { describeBranch, WALL_NAMES } from './terms';
-import { calculationBasis, computeZoneTables } from './zoneDimensions';
+import { layoutDescription, calculationBasis, computeZoneTables } from './zoneDimensions';
 
 const PRELIMINARY_NOTICE =
   'Preliminary — for coordination and takeoff. Not for construction. Not sealed. ' +
@@ -222,7 +222,7 @@ function drawReport(doc: jsPDF, { result, form, boardSize, units, view, zoneHexe
                 parapetCredit('3.2.2a', roof.parapetCreditsCorners),
               ]
   ).filter((line): line is string => line !== undefined);
-  paramLines.push(lengthUnitsNote(units));
+  paramLines.push(layoutDescription(result, boardSize, units),lengthUnitsNote(units));
   for (const line of paramLines) {
     // Wrapped: several of these run well past the page's width.
     for (const wrapped of doc.splitTextToSize(pdfSafe(line), pageWidth - margin * 2) as string[]) {

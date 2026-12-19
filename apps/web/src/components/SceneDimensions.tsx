@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import { Html } from '@react-three/drei';
 import {
+  rectangleMeasures,
   roofHeightAt,
   localToWorld,
   resolveMonoslopeGeometry,
@@ -107,31 +108,9 @@ function RoofDimensions({
   const roofMinY = Math.min(...roofYs);
   const roofMaxY = Math.max(...roofYs);
 
-  const tall = isTallRoofResult(roof);
-  const band = tall ? roof.a : roof.dEdge;
-  const legLength = tall ? roof.cornerLeg : roof.dEdge;
-  const legThickness = tall ? roof.a : roof.legWidth;
-  const interior = tall ? 0 : roof.dInterior;
-  const hasZone1Prime = !tall && roof.hasZone1Prime;
-
-  // Exact (unrounded) clamped distances — used only as the "(min ...)"
-  // figure inside fmtWidth's label text, never for a line position or a
-  // residual, so board-rounding can't leak into them the wrong way.
-  const dEdgeXExact = Math.min(band, (roofMaxX - roofMinX) / 2);
-  const dEdgeYExact = Math.min(band, (roofMaxY - roofMinY) / 2);
-  const legLenXExact = Math.min(legLength, (roofMaxX - roofMinX) / 2);
-  const legWExact = Math.min(legThickness, dEdgeXExact, dEdgeYExact);
-
-  // Board-rounded (when boardSize is set) clamped distances — these drive
-  // every dimension LINE's position and the Zone 1/1' residual, so the
-  // call-outs stay aligned with the actual (also board-rounded) 3D pieces.
-  const round = (n: number) => (boardSize ? roundUpToBoard(n, boardSize) : n);
-  const dEdgeX = Math.min(round(band), (roofMaxX - roofMinX) / 2);
-  const dEdgeY = Math.min(round(band), (roofMaxY - roofMinY) / 2);
-  const legLenX = Math.min(round(legLength), (roofMaxX - roofMinX) / 2);
-  const legW = Math.min(round(legThickness), dEdgeX, dEdgeY);
-  const dIntX = Math.min(round(interior), (roofMaxX - roofMinX) / 2);
-  const dIntY = Math.min(round(interior), (roofMaxY - roofMinY) / 2);
+  const m=rectangleMeasures(roof,boardSize??undefined);
+  const {prime:hasZone1Prime,strip:legW}=m;
+  const dEdgeY=m.band.y,legLenX=m.leg.x,dIntX=m.inner.x,dIntY=m.inner.y;
   // When Zone 1' exists, it's a rectangular field beyond both 1.2h interior
   // boundaries — a plan shape, not a band, so a foreman needs both its
   // length and width to lay it out (they aren't equal unless the roof is
@@ -203,26 +182,26 @@ function RoofDimensions({
           <DimensionLine
             from={at(nearX, nearY + (dirY * legW) / 2)}
             to={at(nearX + dirX * legW, nearY + (dirY * legW) / 2)}
-            label={`Zone 3 leg W = ${fmtWidth(legWExact, boardSize ?? undefined, units)}`}
+            label={`Zone 3 leg W = ${fmt(legW, units)}`}
             color={AMBER}
             priority={DIM_PRIORITY.zone3}
             retreat
           />
-          <DimensionLine
+          {m.layout!=='Continuous corner perimeter' && <DimensionLine
             from={at(nearX, nearY - dirY * legLenOutset)}
             to={at(nearX + dirX * legLenX, nearY - dirY * legLenOutset)}
-            label={`Zone 3 leg L = ${fmtWidth(legLenXExact, boardSize ?? undefined, units)}`}
+            label={`Zone 3 leg L = ${fmt(legLenX, units)}`}
             color={AMBER}
             priority={DIM_PRIORITY.zone3}
             retreat
-          />
+          />} 
         </>
       )}
       {zone1Exists && (
         <DimensionLine
           from={at(bandX, nearY)}
           to={at(bandX, nearY + dirY * dEdgeY)}
-          label={`Zone 2 = ${fmtWidth(dEdgeYExact, boardSize ?? undefined, units)}`}
+          label={`Zone 2 = ${fmt(dEdgeY, units)}`}
           color={AMBER}
           priority={DIM_PRIORITY.zone2}
           retreat

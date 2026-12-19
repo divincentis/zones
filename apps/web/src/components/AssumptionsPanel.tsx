@@ -14,7 +14,7 @@ import { formatLength, lengthUnitsNote, type LengthUnits } from '../lib/lengthFo
 import { describeBranch } from '../lib/terms';
 import { downloadText, planDxf, zoneCsv } from '../lib/exchange';
 import { buildPlanSheet } from '../lib/planSheet';
-import { calculationBasis, computeZoneTables, tablesToTsv, type ZoneTable } from '../lib/zoneDimensions';
+import { layoutDescription, calculationBasis, computeZoneTables, tablesToTsv, type ZoneTable } from '../lib/zoneDimensions';
 import { steppedSections } from '../lib/steppedSections';
 import { ZONE_LABELS, ZONE_DESCRIPTIONS, useZoneColors, type AnyZoneId } from '../lib/zoneColors';
 
@@ -82,6 +82,7 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
         )}
       </div>
 
+      <p>{layoutDescription(result,boardSize??undefined,units)}</p>
       <h3 style={SECTION_TITLE}>Key figures</h3>
       <dl className="results-figures">
         {stepped ? (
@@ -175,8 +176,7 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
             <dd>Fig. 3.2.2a — {heightRegimeReason(roof.regime, units)}</dd>
             <dt>Zone 1&apos;</dt>
             <dd>
-              {roof.hasZone1Prime ? 'Present' : 'None'} — the least plan dimension {roof.hasZone1Prime ? 'exceeds' : 'is within'}{' '}
-              2.4h = {len(roof.wideThreshold)}
+              {roof.hasZone1Prime ? 'Present' : roof.zone1PrimeEligible ? 'Removed by rounding' : 'None'} · 2.4h = {len(roof.wideThreshold)}
             </dd>
             <dt>Wall corner width a</dt>
             <dd>{cornerWidth(walls)}</dd>

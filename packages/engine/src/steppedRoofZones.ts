@@ -433,7 +433,7 @@ function computeRegionZones(frame: RectFrame, region: RegionInput): RegionOutput
       dInterior,
       wideThreshold,
       lMin,
-      hasZone1Prime,
+      hasZone1Prime: pieces.some(p=>p.zoneId==="1'"),
     },
     outline: outlineLocal,
   };

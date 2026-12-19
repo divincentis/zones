@@ -118,7 +118,7 @@ export function describeRoofHover(
 
   const parts = [`h = ${len(roof.h)}`];
   if (zoneId === '2' || zoneId === '3') {
-    parts.push(`edge band = 0.6h = ${len(roof.dEdge)}`);
+    parts.push(`nominal edge band = 0.6h = ${len(roof.dEdge)}`);
   }
   if (zoneId === '2' && roof.parapetCreditsCorners) {
     parts.push('includes corner areas credited from Zone 3 (parapet >= 3 ft, Table 3.2.2a note 2)');
@@ -128,7 +128,7 @@ export function describeRoofHover(
     parts.push(
       roof.hasZone1Prime
         ? `Zone 1' applies (least plan dimension over 2.4h = ${len(roof.wideThreshold)})`
-        : `Zone 1' does not apply (least plan dimension within 2.4h = ${len(roof.wideThreshold)})`
+        : roof.zone1PrimeEligible ? "Zone 1' removed by rounding" : "Zone 1' absent"
     );
   }
   return { zoneId, source: 'roof', area, note: parts.join(' · ') };

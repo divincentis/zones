@@ -49,6 +49,7 @@ export interface LowSlopeRoofZoneResult {
   dInterior: number; // 1.2h before clamping — nominal Zone 1/1' boundary
   legWidth: number; // 0.2h before clamping
   wideThreshold: number; // 2.4h — Zone 1' least-dimension threshold
+  zone1PrimeEligible: boolean;
   hasZone1Prime: boolean;
   roofLength: number; // plan dimension including overhang, along frame.u
   roofWidth: number; // plan dimension including overhang, along frame.v
@@ -245,7 +246,8 @@ export function computeLowSlopeRoofZones(
     dInterior,
     legWidth: nominalLegWidth,
     wideThreshold,
-    hasZone1Prime,
+    zone1PrimeEligible: lMin > wideThreshold,
+    hasZone1Prime: pieces.some(p=>p.zoneId==="1'"),
     roofLength,
     roofWidth,
     parapetCreditsCorners,
