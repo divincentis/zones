@@ -19,7 +19,14 @@ import { planToWorld, type Vec3 } from '../lib/vec3';
 import { DimensionLine } from './Dimension3D';
 import { LabelCollisionProvider, useCollidableLabelRef } from './LabelCollision';
 import { steppedSections, type PlanRect } from '../lib/steppedSections';
-import { monoslopeDimensions, fmt, fmtDoubledWidth, fmtWidth, roundUpToBoard } from '../lib/zoneDimensions';
+import {
+  monoslopeDimensions,
+  fmt,
+  fmtDoubledWidth,
+  fmtWidth,
+  roundUpToBoard,
+  shownExtent,
+} from '../lib/zoneDimensions';
 import { DEFAULT_LENGTH_UNITS, formatLength, type LengthUnits } from '../lib/lengthFormat';
 
 /**
@@ -112,6 +119,8 @@ function RoofDimensions({
     legLenX = m.leg.x,
     dIntX = m.inner.x,
     dIntY = m.inner.y;
+  // Same figures as the zone tables: a board-rounded width keeps its exact minimum alongside.
+  const shown = (value: number, nominal: number) => shownExtent(value, nominal, boardSize ?? undefined, units);
   // When Zone 1' exists, it's a rectangular field beyond both 1.2h interior
   // boundaries — a plan shape, not a band, so a foreman needs both its
   // length and width to lay it out (they aren't equal unless the roof is
@@ -183,7 +192,7 @@ function RoofDimensions({
           <DimensionLine
             from={at(nearX, nearY + (dirY * legW) / 2)}
             to={at(nearX + dirX * legW, nearY + (dirY * legW) / 2)}
-            label={`Zone 3 leg W = ${fmt(legW, units)}`}
+            label={`Zone 3 leg W = ${shown(legW, m.thickness.nominal)}`}
             color={AMBER}
             priority={DIM_PRIORITY.zone3}
             retreat
@@ -192,7 +201,7 @@ function RoofDimensions({
             <DimensionLine
               from={at(nearX, nearY - dirY * legLenOutset)}
               to={at(nearX + dirX * legLenX, nearY - dirY * legLenOutset)}
-              label={`Zone 3 leg L = ${fmt(legLenX, units)}`}
+              label={`Zone 3 leg L = ${shown(legLenX, m.leg.nominal)}`}
               color={AMBER}
               priority={DIM_PRIORITY.zone3}
               retreat
@@ -204,7 +213,7 @@ function RoofDimensions({
         <DimensionLine
           from={at(bandX, nearY)}
           to={at(bandX, nearY + dirY * dEdgeY)}
-          label={`Zone 2 = ${fmt(dEdgeY, units)}`}
+          label={`Zone 2 = ${shown(dEdgeY, m.band.nominal)}`}
           color={AMBER}
           priority={DIM_PRIORITY.zone2}
           retreat

@@ -456,7 +456,7 @@ export function calculationBasis(result: ComputationResult): string {
     result.reference.basis === 'asce7-22'
       ? ['Unavailable']
       : [...new Set([result.walls.source, result.step?.upperWalls.source].filter(Boolean))];
-  return `${result.reference.standard} (${result.reference.revision} revision). Roof — ${result.roof.source}. Walls — ${walls.join(', ')}. ${result.layout}${result.boardSizeFt ? ' (' + result.boardSizeFt + ' ft boards)' : ''}. Engine ${result.reference.engineVersion} · App ${result.reference.applicationVersion ?? 'standalone'} · ${result.reference.verificationStatus} · ${result.reference.ruleIds.join(', ')}.`;
+  return `${result.reference.standard} (${result.reference.revision} revision). Roof — ${result.roof.source}. Walls — ${walls.join(', ')}. ${result.layout}${result.layout === 'rounded' && result.boardSizeFt ? ' (' + result.boardSizeFt + ' ft boards)' : ''}. Engine ${result.reference.engineVersion} · App ${result.reference.applicationVersion ?? 'standalone'} · ${result.reference.verificationStatus} · ${result.reference.ruleIds.join(', ')}.`;
 }
 
 export function layoutDescription(result: ComputationResult, board: number | undefined, units: LengthUnits) {
