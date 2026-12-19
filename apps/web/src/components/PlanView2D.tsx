@@ -71,18 +71,12 @@ export function PlanView2D({ result, onHover, hovered, units }: Props) {
   const hoverFor = (prim: Extract<PlanPrim, { kind: 'zone' }>): HoverInfo | null => {
     if (!prim.hover) return null;
     const area = zoneSurfaceArea(result, prim.zoneId);
-    if (prim.hover.source === 'roof')
-      return describeRoofHover(
-        prim.zoneId,
-        area,
-        result.roof,
-        units,
-        result.layout === 'rounded' ? result.boardSizeFt : undefined
-      );
+    if (prim.hover.source === 'roof') return describeRoofHover(prim.zoneId, area, result, units);
     const upper = prim.hover.section === 1 && result.step;
     return describeWallHover(
       prim.zoneId,
       area,
+      result.reference.basis,
       upper ? upper.upperWalls : result.walls,
       units,
       result.step ? (upper ? 'upper section' : 'lower section') : undefined

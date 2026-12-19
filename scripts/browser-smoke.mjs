@@ -181,6 +181,19 @@ try {
   await length.fill('100');
   await button('Zones').click();
   await button('CSV').waitFor();
+  for (const mobile of [true, false]) {
+    if (!mobile) await page.setViewportSize({ width: 1510, height: 940 });
+    for (const asce of [true, false]) {
+      await open(
+        asce ? '#v=2&basis=asce7-22&layout=exact&engineVersion=2.0.0&length=600&width=1000&eaveHeight=30' : '#v=1'
+      );
+      if (mobile) await button('Zones').click();
+      await page.getByRole('heading', { name: 'Key figures' }).waitFor();
+      const text = await page.locator('.results-figures').innerText();
+      assert.ok(text.includes(asce ? 'Fig 30.3-2A' : 'Fig. 3.2.2a'), text);
+      if (asce) assert.ok(text.includes('0.6h'));
+    }
+  }
   assert.deepEqual(errors, []);
   console.log('Browser smoke checks passed');
 } finally {

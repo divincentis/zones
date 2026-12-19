@@ -1,21 +1,17 @@
 import { Fragment, useMemo, useState } from 'react';
 import {
-  heightRegimeReason,
   isMonoslopeRoofResult,
   isSteepRoofResult,
   isSteppedRoofResult,
-  isTallRoofResult,
-  pitchBandLabel,
   type ComputationResult,
   type FormState,
 } from '../lib/buildModel';
 import type { HoverInfo } from '../lib/hoverInfo';
 import { formatLength, lengthUnitsNote, type LengthUnits } from '../lib/lengthFormat';
-import { describeBranch } from '../lib/terms';
+import { keyFigures } from '../lib/keyFigures';
 import { downloadText, planDxf, zoneCsv } from '../lib/exchange';
 import { buildPlanSheet } from '../lib/planSheet';
 import {
-  monoslopeSummary,
   comparisonRows,
   reportNotes,
   layoutDescription,
@@ -37,15 +33,15 @@ interface Props {
 }
 
 export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Props) {
-  const { roof, walls, step } = result;
+  const { roof } = result;
   const stepped = isSteppedRoofResult(roof);
   const tables = useMemo(
     () => computeZoneTables(result, boardSize ?? undefined, units),
     [result, boardSize, units]
   );
   const basis = calculationBasis(result);
-  const len = (feet: number) => formatLength(feet, units);
-  const cornerWidth = (w: typeof walls) => `${len(w.a!.a)} — ${describeBranch(w.a!.governingBranch)}`;
+  const fm = result.reference.basis === 'fm1-28';
+  const figures = keyFigures(result, form, boardSize ?? undefined, units);
   // Field zones that can't be given a width/length because they don't fill
   // their own bounding box — they wrap the abutment, so only an area is
   // honest. Named here rather than left as a silent gap in the table.
@@ -113,7 +109,7 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
         )}
       </div>
 
-      <p>{layoutDescription(result, boardSize ?? undefined, units)}</p>
+      {fm && <p>{layoutDescription(result, boardSize ?? undefined, units)}</p>}
       {notes.map((note) => (
         <p className="results-note" key={note}>
           {note}
@@ -137,112 +133,18 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
           </tbody>
         </table>
       )}
-      {walls.a ? (
-        <>
-          <h3 style={SECTION_TITLE}>Key figures</h3>
-          <dl className="results-figures">
-            {stepped ? (
-              <>
-                <dt>Roof levels</dt>
-                <dd>
-                  {len(roof.lower.elevation)} and {len(roof.upper.elevation)}, {len(roof.heightDifference)} apart
-                </dd>
-                <dt>Zoned as</dt>
-                <dd>
-                  {roof.treatment === 'separate'
-                    ? `Two roofs — the step is ${roof.threshold} ft or more (Fig. 3.2.2b)`
-                    : `One roof — the step is under ${roof.threshold} ft (Fig. 3.2.2c)`}
-                </dd>
-                {roof.regions.map((region) => (
-                  <Fragment key={region.role}>
-                    <dt>Height h, {region.role} roof</dt>
-                    <dd>
-                      {len(region.h)}; edge band {len(region.dEdge)} (
-                      {region.regime.regime === 'tall' ? 'a' : '0.6h'})
-                    </dd>
-                    <dt>Zone 1&apos;, {region.role} roof</dt>
-                    <dd>
-                      {region.regime.regime === 'tall'
-                        ? "None — Fig. 3.2.2f has no Zone 1'"
-                        : `${region.hasZone1Prime ? 'Present' : 'None'} — least plan dimension ${len(region.lMin)} against 2.4h = ${len(region.wideThreshold)}`}
-                    </dd>
-                  </Fragment>
-                ))}
-                <dt>Wall corner width a</dt>
-                <dd>
-                  {cornerWidth(walls)} (lower); {step && cornerWidth(step.upperWalls)} (upper)
-                </dd>
-                <dt>Shared wall</dt>
-                <dd>{len(roof.abutment.length)}</dd>
-              </>
-            ) : isMonoslopeRoofResult(roof) ? (
-              <>
-                <dt>Corner width a</dt>
-                <dd>{cornerWidth(walls)}</dd>
-                <dt>Pitch band</dt>
-                <dd>
-                  {pitchBandLabel(roof.pitchBand)} ({roof.source})
-                </dd>
-                <dt>Applied bands</dt>
-                <dd>{monoslopeSummary(roof, units).bands}</dd>
-                <dt>Applied corners</dt>
-                <dd>{monoslopeSummary(roof, units).corners}</dd>
-              </>
-            ) : isSteepRoofResult(roof) ? (
-              <>
-                <dt>Corner width a</dt>
-                <dd>{cornerWidth(walls)}</dd>
-                <dt>Pitch band</dt>
-                <dd>
-                  {pitchBandLabel(roof.pitchBand)} ({roof.source})
-                </dd>
-                <dt>Rake band</dt>
-                <dd>{len(roof.rakeBand)}</dd>
-                <dt>{roof.pitchBand === '7-27' ? 'Ridge' : roof.pitchBand === '45+' ? 'Peak' : 'Eave'} band</dt>
-                <dd>
-                  {roof.pitchBand === '45+'
-                    ? `a drop of ${len(roof.ridgeBandDrop ?? 0)} (${len(roof.ridgeOrEaveBand)} in plan)`
-                    : len(roof.ridgeOrEaveBand)}
-                </dd>
-              </>
-            ) : isTallRoofResult(roof) ? (
-              <>
-                <dt>Mean roof height h</dt>
-                <dd>{len(roof.regime.h)}</dd>
-                <dt>Roof figure</dt>
-                <dd>Fig. 3.2.2f, tall building — {heightRegimeReason(roof.regime, units)}</dd>
-                <dt>Roof a</dt>
-                <dd>
-                  {len(roof.a)} — {describeBranch(roof.aGoverningBranch)}
-                </dd>
-                <dt>Zone 3 leg</dt>
-                <dd>{len(roof.cornerLeg)} long (2a), a thick</dd>
-                <dt>Wall corner width a</dt>
-                <dd>{cornerWidth(walls)}</dd>
-              </>
-            ) : (
-              <>
-                <dt>Mean roof height h</dt>
-                <dd>{len(roof.h)}</dd>
-                <dt>Roof figure</dt>
-                <dd>Fig. 3.2.2a — {heightRegimeReason(roof.regime, units)}</dd>
-                <dt>Zone 1&apos;</dt>
-                <dd>
-                  {roof.hasZone1Prime ? 'Present' : roof.zone1PrimeEligible ? 'Removed by rounding' : 'None'} ·
-                  2.4h = {len(roof.wideThreshold)}
-                </dd>
-                <dt>Wall corner width a</dt>
-                <dd>{cornerWidth(walls)}</dd>
-              </>
-            )}
-            {!stepped && (
-              <>
-                <dt>Least plan dimension</dt>
-                <dd>{len(walls.a.lMin)}</dd>
-              </>
-            )}
-          </dl>
 
+      <h3 style={SECTION_TITLE}>Key figures</h3>
+      <dl className="results-figures">
+        {figures.rows.map(({ label, value }) => (
+          <Fragment key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      {fm && (
+        <>
           {stepped ? (
             <div className="results-note">
               {roof.hBasis === 'tallerSection' && (
@@ -306,12 +208,7 @@ export function AssumptionsPanel({ result, form, hovered, boardSize, units }: Pr
             </div>
           ) : null}
         </>
-      ) : (
-        <p>
-          {roof.source} · {roof.kind === 'tall' ? 'a = ' + len(roof.a) : 'Height-based layout'}
-        </p>
       )}
-
       {/* A stepped building gets a table per level, under one section title;
           a plain building's single table is titled "Zone areas" itself. */}
       {tables.length > 1 && <h3 style={SECTION_TITLE}>Zone areas</h3>}

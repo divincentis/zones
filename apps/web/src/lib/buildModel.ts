@@ -226,7 +226,10 @@ export function computeZones(
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error && err.message.startsWith('ASCE') ? err.message : explainFailure(form, err),
+      error:
+        err instanceof Error && err.message.startsWith('ASCE')
+          ? err.message
+          : explainFailure(form, err, options.basis),
     };
   }
 }
@@ -238,7 +241,7 @@ export function computeZones(
  * reach are put in the form's terms here, each with what to change. Anything
  * unforeseen still gets the engine's reason, minus the function name.
  */
-export function explainFailure(form: FormState, err: unknown): string {
+export function explainFailure(form: FormState, err: unknown, basis: AnalysisOptions['basis'] = 'fm1-28'): string {
   const lengths: Array<[string, number]> = [
     ['Length', form.length],
     ['Width', form.width],
@@ -265,13 +268,13 @@ export function explainFailure(form: FormState, err: unknown): string {
   } else {
     const pitch = form.pitchDegrees;
     if (form.roofType !== 'flat' && pitch >= 90) return 'A roof pitch has to be less than 90°.';
-    if (form.roofType === 'hip' && pitch > 7) {
+    if (basis === 'fm1-28' && form.roofType === 'hip' && pitch > 7) {
       return (
         "Hip roofs steeper than 7° can't be zoned: FM Global 1-28 has no figure for them. " +
         'At 7° or less a hip roof is zoned as low-slope, or choose Gable to see a pitched roof of the same size.'
       );
     }
-    if (form.roofType === 'monoslope' && pitch > 30) {
+    if (basis === 'fm1-28' && form.roofType === 'monoslope' && pitch > 30) {
       return "Monoslope roofs steeper than 30° can't be zoned: FM Global 1-28's figures for them stop at 30°.";
     }
   }

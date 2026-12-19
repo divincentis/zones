@@ -332,10 +332,7 @@ function roofZoneDimensions(
 
   const m = rectangleMeasures(roof, boardSize);
   const tall = isTallRoofResult(roof);
-  const shown = (value: number, nominal: number) =>
-    boardSize && value > nominal && value === roundUpToBoard(nominal, boardSize)
-      ? fmtWidth(nominal, boardSize, units)
-      : fmt(value, units);
+  const shown = (value: number, nominal: number) => shownExtent(value, nominal, boardSize, units);
   if (m.zone3 && (m.zone2 || m.field || m.prime)) {
     out['3'] = [{ label: 'Leg width', formula: tall ? 'a' : '0.2h', value: shown(m.strip, m.thickness.nominal) }];
     if (m.layout !== 'Continuous corner perimeter') {
@@ -455,7 +452,10 @@ function addWallDimensions(
 }
 
 export function calculationBasis(result: ComputationResult): string {
-  const walls = [...new Set([result.walls.source, result.step?.upperWalls.source].filter(Boolean))];
+  const walls =
+    result.reference.basis === 'asce7-22'
+      ? ['Unavailable']
+      : [...new Set([result.walls.source, result.step?.upperWalls.source].filter(Boolean))];
   return `${result.reference.standard} (${result.reference.revision} revision). Roof — ${result.roof.source}. Walls — ${walls.join(', ')}. ${result.layout}${result.boardSizeFt ? ' (' + result.boardSizeFt + ' ft boards)' : ''}. Engine ${result.reference.engineVersion} · App ${result.reference.applicationVersion ?? 'standalone'} · ${result.reference.verificationStatus} · ${result.reference.ruleIds.join(', ')}.`;
 }
 
@@ -523,8 +523,13 @@ export function reportNotes(r: ComputationResult) {
           'Roof boundaries round up independently to ' +
             r.boardSizeFt +
             ' ft boards before clipping.' +
-            (r.walls.a ? ' Wall strips stay exact.' : ''),
+            (r.reference.basis === 'fm1-28' ? ' Wall strips stay exact.' : ''),
         ]
       : []),
   ];
 }
+
+export const shownExtent = (value: number, nominal: number, boardSize: number | undefined, units: LengthUnits) =>
+  boardSize && value > nominal && value === roundUpToBoard(nominal, boardSize)
+    ? fmtWidth(nominal, boardSize, units)
+    : fmt(value, units);

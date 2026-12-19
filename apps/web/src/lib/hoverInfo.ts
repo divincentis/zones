@@ -1,3 +1,4 @@
+import { asceGoverningTerm } from './keyFigures';
 import { monoslopeSummary } from './zoneDimensions';
 import { rectangleMeasures } from '@zones/engine';
 import type { AnyZoneId } from './zoneColors';
@@ -22,11 +23,14 @@ export interface HoverInfo {
 export function describeRoofHover(
   zoneId: AnyZoneId,
   area: number,
-  roof: ComputationResult['roof'],
-  units: LengthUnits,
-  board?: number
+  result: ComputationResult,
+  units: LengthUnits
 ): HoverInfo {
   const len = (feet: number) => formatLength(feet, units);
+  const { roof, reference } = result;
+  const board = result.layout === 'rounded' ? result.boardSizeFt : undefined;
+  const fm = reference.basis === 'fm1-28';
+  if (!fm && roof.kind !== 'lowSlope' && roof.kind !== 'tall') throw new Error('Unsupported ASCE roof');
   if (isMonoslopeRoofResult(roof)) {
     const parts = [
       `pitch band ${pitchBandLabel(roof.pitchBand)}`,
@@ -100,7 +104,13 @@ export function describeRoofHover(
   const m = rectangleMeasures(roof, board);
   const parts = [roof.source, 'h = ' + len(roof.regime.h), m.layout];
   if (isTallRoofResult(roof))
-    parts.push('a = ' + len(roof.a) + ' (' + describeBranch(roof.aGoverningBranch) + ')');
+    parts.push(
+      'a = ' +
+        len(roof.a) +
+        ' (' +
+        (fm ? describeBranch(roof.aGoverningBranch) : asceGoverningTerm(roof.aGoverningBranch)) +
+        ')'
+    );
   if (zoneId === '3' && m.layout !== 'Entire roof corner') {
     parts.push('Strip ' + len(m.strip));
     if (m.layout !== 'Continuous corner perimeter')
@@ -123,6 +133,7 @@ export function describeRoofHover(
 export function describeWallHover(
   zoneId: AnyZoneId,
   area: number,
+  basis: ComputationResult['reference']['basis'],
   walls: ComputationResult['walls'],
   units: LengthUnits,
   /** Which section's wall this is — set for stepped buildings, where each section has its own `a`. */
@@ -130,7 +141,10 @@ export function describeWallHover(
 ): HoverInfo {
   const len = (feet: number) => formatLength(feet, units);
   if (!walls.a) throw new Error('Wall zones unavailable');
-  const a = `a = ${len(walls.a.a)} (${describeBranch(walls.a.governingBranch)}) · ${walls.source}`;
+  const a =
+    basis === 'asce7-22'
+      ? 'a = ' + len(walls.a.a)
+      : `a = ${len(walls.a.a)} (${describeBranch(walls.a.governingBranch)}) · ${walls.source}`;
   return {
     zoneId,
     source: 'wall',

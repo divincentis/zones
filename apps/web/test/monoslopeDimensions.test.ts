@@ -100,7 +100,7 @@ it('A reports clipped bands, unequal low corners, and matching 3D and hover labe
     lowCorner: '8.00 ft × 7.40 ft (nom. 6.00 ft)',
     side: undefined,
   });
-  const note = describeRoofHover('3', 0, roof, 'decimal', 8).note;
+  const note = describeRoofHover('3', 0, r, 'decimal').note;
   expect(note).toContain('high corner = 16.00 x 7.40 ft');
   expect(note).toContain('low corner = 8.00 x 7.40 ft');
   expect(note).not.toContain('2a x 2a');
@@ -123,7 +123,7 @@ it('B reports the wrap meeting without a low-edge strip or an internal plan seam
     { label: 'Applied L × B', value: '6.45 ft × 12.05 ft' },
   ]);
   expect(monoslopeDimensions(roof, 16, 'decimal').labels.low).toBeUndefined();
-  expect(describeRoofHover('2', 0, roof, 'decimal', 16).note).toContain('no low-edge strip or Zone 1');
+  expect(describeRoofHover('2', 0, r, 'decimal').note).toContain('no low-edge strip or Zone 1');
   const { chains } = buildPlanSheet(r, { mode: 'screen', units: 'decimal' });
   expect(chains.x).toEqual([]);
   expect(chains.y[0]?.breaks).toEqual([0, 12.05, 24.1]);
