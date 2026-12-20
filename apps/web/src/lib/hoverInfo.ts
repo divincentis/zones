@@ -1,8 +1,17 @@
+import { asceGoverningTerm } from './keyFigures';
+import { monoslopeSummary } from './zoneDimensions';
+import { rectangleMeasures } from '@zones/engine';
 import type { AnyZoneId } from './zoneColors';
 import type { ComputationResult } from './buildModel';
 import { describeBranch } from './terms';
 import { formatLength, type LengthUnits } from './lengthFormat';
-import { isMonoslopeRoofResult, isSteepRoofResult, isSteppedRoofResult, isTallRoofResult, pitchBandLabel } from './buildModel';
+import {
+  isMonoslopeRoofResult,
+  isSteepRoofResult,
+  isSteppedRoofResult,
+  isTallRoofResult,
+  pitchBandLabel,
+} from './buildModel';
 
 export interface HoverInfo {
   zoneId: AnyZoneId;
@@ -14,25 +23,22 @@ export interface HoverInfo {
 export function describeRoofHover(
   zoneId: AnyZoneId,
   area: number,
-  roof: ComputationResult['roof'],
+  result: ComputationResult,
   units: LengthUnits
 ): HoverInfo {
   const len = (feet: number) => formatLength(feet, units);
+  const { roof, reference } = result;
+  const board = result.layout === 'rounded' ? result.boardSizeFt : undefined;
+  const fm = reference.basis === 'fm1-28';
+  if (!fm && roof.kind !== 'lowSlope' && roof.kind !== 'tall') throw new Error('Unsupported ASCE roof');
   if (isMonoslopeRoofResult(roof)) {
     const parts = [
       `pitch band ${pitchBandLabel(roof.pitchBand)}`,
       `a = ${len(roof.a.a)} (${describeBranch(roof.a.governingBranch)})`,
     ];
-    if (zoneId === '3') {
-      parts.push(
-        `high corner = 2a x 4a = ${len(roof.highBand)} x ${len(roof.highCornerBand)}` +
-          (roof.pitchBand === '3-10'
-            ? `; low corner = 2a x 2a = ${len(roof.lowCornerBand)} x ${len(roof.lowCornerBand)}`
-            : ' (no separate low corner above 10°)')
-      );
-    } else if (zoneId === '2') {
-      parts.push(`band width = ${len(roof.highBand)} (high) or ${len(roof.lowBand)} (low/wrap)`);
-    }
+    const summary = monoslopeSummary(roof, units);
+    if (zoneId === '3') parts.push(summary.corners);
+    if (zoneId === '2') parts.push(summary.bands);
     parts.push(roof.source);
     return { zoneId, source: 'roof', area, note: parts.join(' · ') };
   }
@@ -77,17 +83,13 @@ export function describeRoofHover(
         )
         .join('; ')
     );
-    if (zoneId === '2' && roof.parapetCreditsCorners) {
-      parts.push('includes corner areas credited from Zone 3 (parapet >= 3 ft on both sections, Table 3.2.2a note 2)');
-    }
     if (zoneId === '1' || zoneId === "1'") {
       parts.push(
         roof.regions
-          .map(
-            (r) =>
-              r.regime.regime === 'tall'
-                ? `${r.role}: no Zone 1' on a tall roof (Fig. 3.2.2f)`
-                : `${r.role}: Zone 1' ${r.hasZone1Prime ? 'applies' : 'does not apply'} (least plan dimension ${len(r.lMin)} against 2.4h = ${len(r.wideThreshold)})`
+          .map((r) =>
+            r.regime.regime === 'tall'
+              ? `${r.role}: no Zone 1' on a tall roof (Fig. 3.2.2f)`
+              : `${r.role}: Zone 1' ${r.hasZone1Prime ? 'applies' : 'does not apply'} (least plan dimension ${len(r.lMin)} against 2.4h = ${len(r.wideThreshold)})`
           )
           .join('; ')
       );
@@ -99,51 +101,50 @@ export function describeRoofHover(
     return { zoneId, source: 'roof', area, note: parts.join(' · ') };
   }
 
-  if (isTallRoofResult(roof)) {
-    const parts = [
-      `h = ${len(roof.regime.h)} — tall building`,
-      `a = ${len(roof.a)} (${describeBranch(roof.aGoverningBranch)})`,
-    ];
-    if (zoneId === '2') parts.push(`band width = a = ${len(roof.a)}`);
-    if (zoneId === '3') {
-      parts.push(`L-shaped corner, legs 2a = ${len(roof.cornerLeg)} long by a = ${len(roof.a)} thick`);
-    }
-    if (zoneId === '2' && roof.parapetCreditsCorners) {
-      parts.push('includes corner areas credited from Zone 3 (parapet >= 3 ft, Table 3.2.2f note 2)');
-    }
-    if (zoneId === '1') parts.push("everything inside the band — this figure has no Zone 1'");
-    parts.push(roof.source);
-    return { zoneId, source: 'roof', area, note: parts.join(' · ') };
-  }
-
-  const parts = [`h = ${len(roof.h)}`];
-  if (zoneId === '2' || zoneId === '3') {
-    parts.push(`edge band = 0.6h = ${len(roof.dEdge)}`);
-  }
-  if (zoneId === '2' && roof.parapetCreditsCorners) {
-    parts.push('includes corner areas credited from Zone 3 (parapet >= 3 ft, Table 3.2.2a note 2)');
-  }
-  if (zoneId === '1' || zoneId === "1'") {
-    parts.push(`interior boundary = 1.2h = ${len(roof.dInterior)}`);
+  const m = rectangleMeasures(roof, board);
+  const parts = [roof.source, 'h = ' + len(roof.regime.h), m.layout];
+  if (isTallRoofResult(roof))
     parts.push(
-      roof.hasZone1Prime
-        ? `Zone 1' applies (least plan dimension over 2.4h = ${len(roof.wideThreshold)})`
-        : `Zone 1' does not apply (least plan dimension within 2.4h = ${len(roof.wideThreshold)})`
+      'a = ' +
+        len(roof.a) +
+        ' (' +
+        (fm ? describeBranch(roof.aGoverningBranch) : asceGoverningTerm(roof.aGoverningBranch)) +
+        ')'
     );
+  if (zoneId === '3' && m.layout !== 'Entire roof corner') {
+    parts.push('Strip ' + len(m.strip));
+    if (m.layout !== 'Continuous corner perimeter')
+      parts.push(
+        'Legs along L × B ' + len(m.leg.x) + ' × ' + len(m.leg.y) + ' (nominal ' + len(m.leg.nominal) + ')'
+      );
   }
+  if (zoneId === '2' && (m.field || m.prime)) parts.push('Applied band ' + len(m.band.y));
+  if (zoneId === '1' || zoneId === "1'")
+    parts.push(
+      m.prime
+        ? 'Interior begins at ' + len(m.inner.y)
+        : roof.kind === 'lowSlope' && roof.zone1PrimeEligible
+          ? "Zone 1' removed by rounding"
+          : "Zone 1' absent"
+    );
   return { zoneId, source: 'roof', area, note: parts.join(' · ') };
 }
 
 export function describeWallHover(
   zoneId: AnyZoneId,
   area: number,
+  basis: ComputationResult['reference']['basis'],
   walls: ComputationResult['walls'],
   units: LengthUnits,
   /** Which section's wall this is — set for stepped buildings, where each section has its own `a`. */
   sectionLabel?: string
 ): HoverInfo {
   const len = (feet: number) => formatLength(feet, units);
-  const a = `a = ${len(walls.a.a)} (${describeBranch(walls.a.governingBranch)}) · ${walls.source}`;
+  if (!walls.a) throw new Error('Wall zones unavailable');
+  const a =
+    basis === 'asce7-22'
+      ? 'a = ' + len(walls.a.a)
+      : `a = ${len(walls.a.a)} (${describeBranch(walls.a.governingBranch)}) · ${walls.source}`;
   return {
     zoneId,
     source: 'wall',

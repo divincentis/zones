@@ -1,5 +1,5 @@
 import type { ABasis, FootprintNode } from './types.js';
-import { leastHorizontalDimension, localRectToWorld, rectFrame } from './geometry.js';
+import { localRectToWorld, rectFrame } from './geometry.js';
 import { meanRoofHeight } from './meanRoofHeight.js';
 import { heightRegime, type HeightRegimeResult } from './heightRegime.js';
 import { isDegenerateRect, rectArea, roundUpToBoard, type ZonePiece } from './zoneTypes.js';
@@ -27,14 +27,7 @@ import { isDegenerateRect, rectArea, roundUpToBoard, type ZonePiece } from './zo
  *            covers the area beyond 1.2h. Absent that threshold, Zone 1
  *            simply continues to the building's center.
  *
- * Parapet corner credit (Table 3.2.2a, note 2, p.21): "If a parapet with a
- * minimum height of 3 ft (0.9 m) is provided around the entire perimeter,
- * Zone 2 values for GCP may be used in Zone 3." `parapetHeight` is a single
- * scalar applied uniformly to the whole building (no per-edge parapet in the
- * data model), so "around the entire perimeter" is automatically satisfied
- * whenever it's set at all — there's no partial-perimeter case to represent.
- * No equivalent footnote exists on Tables 3.2.2b/c/d (steep gable), so this
- * credit is scoped to the low-slope algorithm only.
+ * FM128-P01 affects treatment only. The geometry always keeps Zone 3.
  */
 
 export type LowSlopeRoofZoneId = '1' | "1'" | '2' | '3';
@@ -49,15 +42,14 @@ export interface LowSlopeRoofZoneResult {
   dInterior: number; // 1.2h before clamping — nominal Zone 1/1' boundary
   legWidth: number; // 0.2h before clamping
   wideThreshold: number; // 2.4h — Zone 1' least-dimension threshold
+  zone1PrimeEligible: boolean;
   hasZone1Prime: boolean;
   roofLength: number; // plan dimension including overhang, along frame.u
   roofWidth: number; // plan dimension including overhang, along frame.v
-  /** True if parapetHeight >= 3 ft — Zone 3 corners are credited to Zone 2 (Table 3.2.2a, note 2). */
-  parapetCreditsCorners: boolean;
   /** Always 'lowRise' here — carried so callers can report which clause of the height limit was met. */
   regime: HeightRegimeResult;
   kind: 'lowSlope';
-  source: 'FM Global 1-28 Fig 3.2.2a';
+  source: 'FM Global 1-28 Fig 3.2.2a' | 'ASCE 7-22 Fig 30.3-2A';
 }
 
 interface Bounds {
@@ -84,7 +76,7 @@ export function computeLowSlopeRoofZones(
    * match what actually gets ordered/built rather than the raw h-derived
    * minimum. Purely a geometry-construction detail: the returned `dEdge` /
    * `dInterior` / `legWidth` stay the exact nominal (pre-rounding) values,
-   * since `wideThreshold`/`hasZone1Prime` — a real engineering question, not
+   * since `wideThreshold`/`zone1PrimeEligible` — a real engineering question, not
    * a takeoff one — must not shift with board size. Omit (or 0) for exact
    * geometry.
    */
@@ -105,6 +97,16 @@ export function computeLowSlopeRoofZones(
     );
   }
 
+  return partitionLow(node, regime, 'FM Global 1-28 Fig 3.2.2a', boardSize);
+}
+
+// Geometry only. The standards have separate applicability checks.
+export function partitionLow(
+  node: FootprintNode,
+  regime: HeightRegimeResult,
+  source: LowSlopeRoofZoneResult['source'],
+  boardSize?: number
+): LowSlopeRoofZoneResult {
   const wallFrame = rectFrame(node.vertices);
   const overhang = node.roof.overhangDepth;
   const roofLength = wallFrame.length + 2 * overhang;
@@ -139,9 +141,6 @@ export function computeLowSlopeRoofZones(
   const dX = Math.min(dEdgeGeom, roofLength / 2);
   const dY = Math.min(dEdgeGeom, roofWidth / 2);
   const legW = Math.min(legWidthGeom, dX, dY);
-
-  const parapetCreditsCorners = node.roof.parapetHeight >= PARAPET_CORNER_CREDIT_THRESHOLD_FT;
-  const cornerZoneId: LowSlopeRoofZoneId = parapetCreditsCorners ? '2' : '3';
 
   const pieces: ZonePiece[] = [];
 
@@ -180,7 +179,7 @@ export function computeLowSlopeRoofZones(
     const yFarHi = Math.max(yLegEdge, yFar);
 
     // Leg along the X edge (hugging top/bottom), thickness legW in Y.
-    addPiece(cornerZoneId, {
+    addPiece('3', {
       xMin: Math.min(xNear, xFar),
       xMax: Math.max(xNear, xFar),
       yMin: yLo,
@@ -188,7 +187,7 @@ export function computeLowSlopeRoofZones(
     });
     // Leg along the Y edge (hugging left/right), thickness legW in X,
     // trimmed to exclude the tip already covered by the X-leg above.
-    addPiece(cornerZoneId, {
+    addPiece('3', {
       xMin: xLo,
       xMax: xHi,
       yMin: yFarLo,
@@ -211,7 +210,7 @@ export function computeLowSlopeRoofZones(
 
   // --- Zone 1 / Zone 1' ---
   const insetD1: Bounds = { xMin: dX, xMax: roofLength - dX, yMin: dY, yMax: roofWidth - dY };
-  const lMin = leastHorizontalDimension(node.vertices, aBasis);
+  const lMin = regime.w;
   const hasZone1Prime = lMin > wideThreshold && !isDegenerate(insetD1);
 
   if (!isDegenerate(insetD1)) {
@@ -245,12 +244,12 @@ export function computeLowSlopeRoofZones(
     dInterior,
     legWidth: nominalLegWidth,
     wideThreshold,
-    hasZone1Prime,
+    zone1PrimeEligible: lMin > wideThreshold,
+    hasZone1Prime: pieces.some((p) => p.zoneId === "1'"),
     roofLength,
     roofWidth,
-    parapetCreditsCorners,
     regime,
     kind: 'lowSlope',
-    source: 'FM Global 1-28 Fig 3.2.2a',
+    source,
   };
 }

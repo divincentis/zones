@@ -36,9 +36,6 @@ import { isDegenerateRect, rectArea, roundUpToBoard, type ZonePiece } from './zo
 
 export type TallRoofZoneId = '1' | '2' | '3';
 
-/** FM 1-28 Table 3.2.2f, note 2 (p.25) — the same threshold as Table 3.2.2a's. */
-const PARAPET_CORNER_CREDIT_THRESHOLD_FT = 3;
-
 export interface TallRoofZoneResult {
   pieces: ZonePiece[];
   /** 10% of the lesser plan dimension, floored at 3 ft — Zone 2 width and Zone 3 leg thickness, before collision clamping. */
@@ -49,11 +46,9 @@ export interface TallRoofZoneResult {
   cornerLeg: number;
   roofLength: number; // plan dimension including overhang, along frame.u
   roofWidth: number; // plan dimension including overhang, along frame.v
-  /** True if parapetHeight >= 3 ft — Zone 3 corners are credited to Zone 2 (Table 3.2.2f, note 2). */
-  parapetCreditsCorners: boolean;
   regime: HeightRegimeResult;
   kind: 'tall';
-  source: 'FM Global 1-28 Fig 3.2.2f';
+  source: 'FM Global 1-28 Fig 3.2.2f' | 'ASCE 7-22 Fig 30.4-1';
 }
 
 export function computeTallRoofZones(
@@ -77,6 +72,16 @@ export function computeTallRoofZones(
     );
   }
 
+  return partitionTall(node, regime, 'FM Global 1-28 Fig 3.2.2f', boardSize);
+}
+
+// Geometry only. The standards have separate applicability checks.
+export function partitionTall(
+  node: FootprintNode,
+  regime: HeightRegimeResult,
+  source: TallRoofZoneResult['source'],
+  boardSize?: number
+): TallRoofZoneResult {
   const wallFrame = rectFrame(node.vertices);
   const overhang = node.roof.overhangDepth;
   const roofLength = wallFrame.length + 2 * overhang;
@@ -93,6 +98,7 @@ export function computeTallRoofZones(
 
   const lMin = regime.w;
   const tenPercentL = 0.1 * lMin;
+  // ASCE22-R03 and FM128-R02 agree here. Do not use the capped wall formula.
   const a = Math.max(tenPercentL, 3);
   const cornerLeg = 2 * a;
 
@@ -105,9 +111,6 @@ export function computeTallRoofZones(
   const bY = Math.min(round(a), roofWidth / 2);
   const cX = Math.min(round(cornerLeg), roofLength / 2);
   const cY = Math.min(round(cornerLeg), roofWidth / 2);
-
-  const parapetCreditsCorners = node.roof.parapetHeight >= PARAPET_CORNER_CREDIT_THRESHOLD_FT;
-  const cornerZoneId: TallRoofZoneId = parapetCreditsCorners ? '2' : '3';
 
   const pieces: ZonePiece[] = [];
   const addPiece = (zoneId: TallRoofZoneId, xMin: number, xMax: number, yMin: number, yMax: number) => {
@@ -122,12 +125,13 @@ export function computeTallRoofZones(
   // --- Zone 3 corners: one leg along each edge, both inside the band ---
   for (const farX of [false, true]) {
     for (const farY of [false, true]) {
-      const x = (lo: number, hi: number): [number, number] => (farX ? [roofLength - hi, roofLength - lo] : [lo, hi]);
+      const x = (lo: number, hi: number): [number, number] =>
+        farX ? [roofLength - hi, roofLength - lo] : [lo, hi];
       const y = (lo: number, hi: number): [number, number] => (farY ? [roofWidth - hi, roofWidth - lo] : [lo, hi]);
       // Leg along the X edge, full length; then the leg along the Y edge,
       // starting where the first one's thickness ends.
-      addPiece(cornerZoneId, ...x(0, cX), ...y(0, bY));
-      addPiece(cornerZoneId, ...x(0, bX), ...y(bY, cY));
+      addPiece('3', ...x(0, cX), ...y(0, bY));
+      addPiece('3', ...x(0, bX), ...y(bY, cY));
     }
   }
 
@@ -148,9 +152,8 @@ export function computeTallRoofZones(
     cornerLeg,
     roofLength,
     roofWidth,
-    parapetCreditsCorners,
     regime,
     kind: 'tall',
-    source: 'FM Global 1-28 Fig 3.2.2f',
+    source,
   };
 }

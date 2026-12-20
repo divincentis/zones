@@ -12,7 +12,13 @@ import {
 } from '../src/lib/project';
 import { BUILDINGS, formWith } from './fixtures';
 
-const project = (overrides = {}, boardSize: number | null = null, units: Project['units'] = 'feetInches'): Project => ({
+const project = (
+  overrides = {},
+  boardSize: number | null = null,
+  units: Project['units'] = 'feetInches'
+): Project => ({
+  ...DEFAULT_PROJECT,
+  layout: boardSize ? 'rounded' : 'exact',
   form: formWith(overrides),
   boardSize,
   units,
@@ -39,8 +45,8 @@ describe('checkProject', () => {
     expect(read.units).toBe('feetInches');
   });
 
-  it('ignores fields it does not know, so a newer file still opens', () => {
-    const read = ok(checkProject({ version: 99, form: { length: 200, solarPanels: true }, colour: 'red' }));
+  it('ignores unknown fields within a known version', () => {
+    const read = ok(checkProject({ version: 1, form: { length: 200, solarPanels: true }, colour: 'red' }));
     expect(read.form.length).toBe(200);
     expect('solarPanels' in read.form).toBe(false);
   });
@@ -59,7 +65,7 @@ describe('checkProject', () => {
       monoslopeHighSide: 'widthNear',
       stepEdge: 'lengthNear',
     });
-    const read = ok(checkProject({ form: changed }));
+    const read = ok(checkProject({ ...DEFAULT_PROJECT, form: changed }));
     for (const key of Object.keys(DEFAULT_FORM_STATE)) {
       expect(read.form[key as keyof typeof read.form], key).not.toEqual(
         DEFAULT_FORM_STATE[key as keyof typeof DEFAULT_FORM_STATE]
@@ -115,18 +121,22 @@ describe('project files', () => {
   });
 
   it('names the file after the project', () => {
-    expect(projectFileName(project({ projectName: '  Warehouse B / Phase 2 ' }))).toBe('warehouse-b-phase-2.zones.json');
+    expect(projectFileName(project({ projectName: '  Warehouse B / Phase 2 ' }))).toBe(
+      'warehouse-b-phase-2.zones.json'
+    );
     expect(projectFileName(project())).toBe('wind-zones.zones.json');
   });
 });
 
 describe('share links', () => {
   it('the default building carries a version marker', () => {
-    expect(projectToFragment(DEFAULT_PROJECT)).toBe('v=1');
+    expect(projectToFragment(DEFAULT_PROJECT)).toBe('v=2&basis=asce7-22&layout=exact&engineVersion=2.0.0');
   });
 
   it('lists only what differs from the default, under the fields’ own names', () => {
-    expect(projectToFragment(project({ length: 200, roofType: 'gable' }))).toBe('v=1&length=200&roofType=gable');
+    expect(projectToFragment(project({ length: 200, roofType: 'gable' }))).toBe(
+      'v=2&basis=asce7-22&layout=exact&engineVersion=2.0.0&length=200&roofType=gable'
+    );
   });
 
   it('round-trips every kind of building', () => {
@@ -150,11 +160,17 @@ describe('share links', () => {
   });
 
   it('carries the units only when they are not the default', () => {
-    expect(projectToFragment(project({}, null, 'feetInches'))).toBe('v=1');
-    expect(projectToFragment(project({}, null, 'decimal'))).toBe('v=1&units=decimal');
+    expect(projectToFragment(project({}, null, 'feetInches'))).toBe(
+      'v=2&basis=asce7-22&layout=exact&engineVersion=2.0.0'
+    );
+    expect(projectToFragment(project({}, null, 'decimal'))).toBe(
+      'v=2&basis=asce7-22&layout=exact&engineVersion=2.0.0&units=decimal'
+    );
     expect(ok(projectFromFragment('#units=decimal')).units).toBe('decimal');
     expect(errorOf(projectFromFragment('#units=metric'))).toMatch(/units/);
-    expect(ok(parseProject(serializeProject(project({ length: 90 }, 4, 'decimal'))))).toEqual(project({ length: 90 }, 4, 'decimal'));
+    expect(ok(parseProject(serializeProject(project({ length: 90 }, 4, 'decimal'))))).toEqual(
+      project({ length: 90 }, 4, 'decimal')
+    );
   });
 
   it('takes no interest in a fragment that is not ours', () => {
@@ -171,4 +187,21 @@ describe('share links', () => {
     expect(errorOf(projectFromFragment('#stepEnabled=yes'))).toMatch(/stepEnabled/);
     expect(errorOf(projectFromFragment('#boardSize=abc'))).toMatch(/boardSize/);
   });
+});
+it('keeps legacy and new methods distinct and rejects unknown methods', () => {
+  expect(ok(projectFromFragment('#v=1&boardSize=8')).basis).toBe('fm1-28');
+  expect(ok(parseProject('{"version":1,"form":{"parapetHeight":4},"boardSize":4}'))).toMatchObject({
+    basis: 'fm1-28',
+    layout: 'rounded',
+    form: { applyParapetTreatment: false, parapetContinuous: false },
+  });
+  expect(checkProject({ version: 99, form: {} }).ok).toBe(false);
+  expect(projectFromFragment('#v=2&basis=bogus&layout=exact&engineVersion=1')?.ok).toBe(false);
+  const p: Project = {
+    ...project({ parapetHeight: 4, parapetContinuous: true, applyParapetTreatment: true }, 8),
+    layout: 'exact',
+    basis: 'fm1-28',
+  };
+  expect(ok(projectFromFragment(projectToFragment(p)))).toEqual(p);
+  expect(ok(parseProject(serializeProject(p)))).toEqual(p);
 });

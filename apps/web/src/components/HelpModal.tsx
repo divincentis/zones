@@ -31,10 +31,8 @@ export function HelpModal({ onClose }: HelpModalProps) {
         </div>
         <div className="help-body">
           <p className="help-about">
-            Draws roof and wall wind zones from the FM Global Data Sheet 1-28 zone figures, to the building&apos;s
-            actual dimensions. It handles low-slope, gable, hip and monoslope roofs, stepped buildings and tall
-            buildings, in 3D and in plan, with every zone&apos;s width and area and a PDF. It draws zone geometry
-            only; it doesn&apos;t calculate pressures.
+            New projects and rectangular CAD imports start in ASCE 7-22. Older projects open in FM 1-28. Switch the
+            basis to compare without changing the building. These are preliminary layouts for takeoff only.
           </p>
 
           <h3>The building</h3>
@@ -45,26 +43,23 @@ export function HelpModal({ onClose }: HelpModalProps) {
               can&apos;t be zoned as entered, the view says why.
             </li>
             <li>
-              <b>Open</b> also accepts a .zbCAD.json drawing with one closed rectangular polyline. Its first edge sets length. Check the default height and roof after importing. Use History for previous buildings and the Zones panel for CSV quantities and a full-size DXF in feet.
+              <b>Open</b> also accepts a .zbCAD.json drawing with one closed rectangular polyline. Its first edge
+              sets length. Check the default height and roof after importing. Use History for previous buildings
+              and the Zones panel for CSV quantities and a full-size DXF in feet.
             </li>
             <li>
-              <b>Gable</b> and <b>monoslope</b> roofs take a pitch in degrees or as rise in 12. A gable at 7° or less
-              is zoned as low-slope, and one over 45° is zoned as wall construction (Zones 4 and 5). A <b>hip</b>{' '}
-              roof is only covered at 7° or less.
+              ASCE covers flat rectangular roofs and, through 60 ft, low slopes up to 7° for gable and hip or 3°
+              for monoslope. Height is measured at the eave, using the low eave on monoslope roofs. Above 60 ft
+              this tool uses the flat roof a-based method. Gray walls provide context only.
             </li>
             <li>
-              <b>Stepped building</b> adds a second section against one wall of the first, with its own height
-              and parapet, for a building with two roof levels.
+              FM includes wall zones, supported pitched roofs and two adjoining flat sections. A continuous parapet
+              of at least 3 ft on each flat section allows optional Zone 2 treatment in Zone 3. The drawing keeps
+              Zone 3 visible.
             </li>
             <li>
-              Which roof figure applies depends on the mean roof height and how it compares with the building&apos;s
-              width, so tall buildings are zoned differently. The <b>Zones</b> panel says which figure was used and
-              why.
-            </li>
-            <li>
-              Lengths show in <b>feet and inches</b> or <b>decimal feet</b>. <b>Round roof bands up to whole
-              boards</b> widens each roof band to a whole number of boards, for takeoff; the exact width is still
-              shown as the minimum.
+              Lengths show in <b>feet and inches</b> or <b>decimal feet</b>. Compare whole-board takeoff rounds
+              boundaries into lower priority zones before clipping. Choose exact or rounded for drawing and export.
             </li>
           </ul>
 
@@ -81,9 +76,7 @@ export function HelpModal({ onClose }: HelpModalProps) {
               height, and every zone&apos;s width and area. <b>Copy table</b> copies the tables for pasting into a
               spreadsheet.
             </li>
-            <li>
-              On a phone, the tabs along the bottom switch between the Building, View and Zones panels.
-            </li>
+            <li>On a phone, the tabs along the bottom switch between the Building, View and Zones panels.</li>
           </ul>
 
           <h3>PDF and files</h3>
@@ -100,7 +93,7 @@ export function HelpModal({ onClose }: HelpModalProps) {
           </ul>
 
           <p className="help-fine">
-            For visualization only, not design. It shows zone geometry from the FM 1-28 figures and does not
+            For visualization only, not design. It shows zone geometry for the selected basis and does not
             calculate pressures or cover every configuration or exception. Zone layouts must be determined and
             verified by a licensed design professional against the governing code and the project documents.
           </p>

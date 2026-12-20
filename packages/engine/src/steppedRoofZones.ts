@@ -113,9 +113,6 @@ export type SteppedRoofZoneId = '1' | "1'" | '2' | '3';
 /** FM 1-28 Table 3.2.2a note (p.21): the roof-elevation difference that splits Fig. 3.2.2b from Fig. 3.2.2c. */
 export const STEP_SEPARATE_TREATMENT_THRESHOLD_FT = 10;
 
-/** Matches PARAPET_CORNER_CREDIT_THRESHOLD_FT in lowSlopeRoofZones.ts (Table 3.2.2a, note 2). */
-const PARAPET_CORNER_CREDIT_THRESHOLD_FT = 3;
-
 /** Scope §3.3: coincident edges are detected within 0.01 ft. */
 const ABUT_TOLERANCE_FT = 0.01;
 
@@ -160,7 +157,6 @@ export interface SteppedRoofZoneResult {
   /** Outer boundary of the combined footprint, CCW, world coordinates. */
   outline: Vec2[];
   abutment: { from: Vec2; to: Vec2; length: number };
-  parapetCreditsCorners: boolean;
   kind: 'stepped';
   source: 'FM Global 1-28 Fig 3.2.2b/c';
 }
@@ -237,7 +233,6 @@ interface RegionInput {
   /** Extra coordinates that must land on grid lines (the abutment's ends). */
   extraX: number[];
   extraY: number[];
-  parapetCreditsCorners: boolean;
   aBasis: ABasis;
   boardSize?: number;
 }
@@ -316,14 +311,11 @@ function computeRegionZones(frame: RectFrame, region: RegionInput): RegionOutput
     const cx = (xs[i]! + xs[i + 1]!) / 2;
     for (let j = 0; j < ny; j++) {
       const cy = (ys[j]! + ys[j + 1]!) / 2;
-      const k = rects.findIndex(
-        (r) => cx > r.rect.x0 && cx < r.rect.x1 && cy > r.rect.y0 && cy < r.rect.y1
-      );
+      const k = rects.findIndex((r) => cx > r.rect.x0 && cx < r.rect.x1 && cy > r.rect.y0 && cy < r.rect.y1);
       owner[cellIndex(i, j)] = k;
     }
   }
-  const inside = (i: number, j: number) =>
-    i >= 0 && j >= 0 && i < nx && j < ny && owner[cellIndex(i, j)]! >= 0;
+  const inside = (i: number, j: number) => i >= 0 && j >= 0 && i < nx && j < ny && owner[cellIndex(i, j)]! >= 0;
 
   const isSheltered = (seg: Seg) => {
     const mid = (seg.t0 + seg.t1) / 2;
@@ -403,10 +395,7 @@ function computeRegionZones(frame: RectFrame, region: RegionInput): RegionOutput
       const cy = (ys[j]! + ys[j + 1]!) / 2;
       let zone: SteppedRoofZoneId;
       if (inZone3(cx, cy)) {
-        // Table 3.2.2a note 2: a >=3 ft perimeter parapet lets Zone 2 values
-        // be used in Zone 3, which this project (geometry, not pressures)
-        // implements by reclassifying the corner geometry itself.
-        zone = region.parapetCreditsCorners ? '2' : '3';
+        zone = '3';
       } else {
         let dist = Infinity;
         for (const seg of freeSegs) {
@@ -433,7 +422,7 @@ function computeRegionZones(frame: RectFrame, region: RegionInput): RegionOutput
       dInterior,
       wideThreshold,
       lMin,
-      hasZone1Prime,
+      hasZone1Prime: pieces.some((p) => p.zoneId === "1'"),
     },
     outline: outlineLocal,
   };
@@ -529,9 +518,7 @@ function traceRectsOutline(rects: RegionRect[]): Array<[number, number]> {
 }
 
 /** Chains CCW boundary edges into a single simplified loop (collinear runs collapsed). */
-function traceOutline(
-  directed: Array<{ from: [number, number]; to: [number, number] }>
-): Array<[number, number]> {
+function traceOutline(directed: Array<{ from: [number, number]; to: [number, number] }>): Array<[number, number]> {
   if (directed.length === 0) return [];
   const pointKey = (p: [number, number]) => `${p[0].toFixed(6)},${p[1].toFixed(6)}`;
   const next = new Map<string, [number, number]>();
@@ -551,8 +538,7 @@ function traceOutline(
     const prev = loop[(i - 1 + loop.length) % loop.length]!;
     const cur = loop[i]!;
     const nxt = loop[(i + 1) % loop.length]!;
-    const cross =
-      (cur[0] - prev[0]) * (nxt[1] - cur[1]) - (cur[1] - prev[1]) * (nxt[0] - cur[0]);
+    const cross = (cur[0] - prev[0]) * (nxt[1] - cur[1]) - (cur[1] - prev[1]) * (nxt[0] - cur[0]);
     if (Math.abs(cross) > EPS) simplified.push(cur);
   }
   return simplified;
@@ -610,8 +596,7 @@ function resolveAbutment(a: LocalRect, b: LocalRect): Abutment {
     );
   }
 
-  const touchesVertically =
-    Math.abs(a.x1 - b.x0) < ABUT_TOLERANCE_FT || Math.abs(b.x1 - a.x0) < ABUT_TOLERANCE_FT;
+  const touchesVertically = Math.abs(a.x1 - b.x0) < ABUT_TOLERANCE_FT || Math.abs(b.x1 - a.x0) < ABUT_TOLERANCE_FT;
   if (touchesVertically && overlapY > ABUT_TOLERANCE_FT) {
     const c = Math.abs(a.x1 - b.x0) < ABUT_TOLERANCE_FT ? a.x1 : a.x0;
     return {
@@ -692,14 +677,6 @@ export function computeSteppedRoofZones(
   const treatment: SteppedTreatment =
     heightDifference >= STEP_SEPARATE_TREATMENT_THRESHOLD_FT ? 'separate' : 'combined';
 
-  // A single scalar parapet per section and no way to model a partial one, so
-  // the credit only applies when BOTH sections carry a qualifying parapet —
-  // otherwise "around the entire perimeter" is not satisfied for the roof as
-  // a whole. Same reasoning as lowSlopeRoofZones.ts, extended to two sections.
-  const parapetCreditsCorners = sections.every(
-    (n) => n.roof.parapetHeight >= PARAPET_CORNER_CREDIT_THRESHOLD_FT
-  );
-
   const lowerRegionRect: RegionRect = { rect: lowerRect, elevation: lowerElev };
   const upperRegionRect: RegionRect = { rect: upperRect, elevation: upperElev };
   const abutEnds = abutment.seg.horizontal
@@ -720,7 +697,6 @@ export function computeSteppedRoofZones(
         h: meanRoofHeight(lowerNode),
         sheltered: [abutment.seg],
         ...abutEnds,
-        parapetCreditsCorners,
         aBasis,
         boardSize,
       }),
@@ -730,7 +706,6 @@ export function computeSteppedRoofZones(
         h: meanRoofHeight(upperNode),
         sheltered: [],
         ...abutEnds,
-        parapetCreditsCorners,
         aBasis,
         boardSize,
       }),
@@ -745,7 +720,6 @@ export function computeSteppedRoofZones(
         h: meanRoofHeight(upperNode),
         sheltered: [],
         ...abutEnds,
-        parapetCreditsCorners,
         aBasis,
         boardSize,
       }),
@@ -757,9 +731,7 @@ export function computeSteppedRoofZones(
   // the per-region outlines are the two rectangles, so trace it once over both
   // for reporting.
   const outlineSource =
-    treatment === 'combined'
-      ? outputs[0]!.outline
-      : traceRectsOutline([lowerRegionRect, upperRegionRect]);
+    treatment === 'combined' ? outputs[0]!.outline : traceRectsOutline([lowerRegionRect, upperRegionRect]);
 
   const abutFrom: Vec2 = abutment.seg.horizontal
     ? localToWorld(frame, abutment.seg.t0, abutment.seg.c)
@@ -779,7 +751,6 @@ export function computeSteppedRoofZones(
     hBasis,
     outline: outlineSource.map((p) => localToWorld(frame, p[0], p[1])),
     abutment: { from: abutFrom, to: abutTo, length: abutment.seg.t1 - abutment.seg.t0 },
-    parapetCreditsCorners,
     kind: 'stepped',
     source: 'FM Global 1-28 Fig 3.2.2b/c',
   };

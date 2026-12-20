@@ -21,6 +21,10 @@ export interface InitialProject {
   notice?: { text: string; error?: boolean };
   /** The address carried a building, good or bad, which should now come off it. */
   hadLink: boolean;
+  /** The address carried a building that could not be read: take it off at once, since there is nothing to preview. */
+  badLink: boolean;
+  /** Nothing came from a link or an autosave: the page opened on the default building. */
+  isDefault: boolean;
 }
 
 /**
@@ -34,6 +38,8 @@ export function loadInitialProject(): InitialProject {
       project: linked.project,
       notice: { text: 'Previewing a shared building. Editing it starts a new autosave.' },
       hadLink: true,
+      badLink: false,
+      isDefault: false,
     };
   }
   const notice = linked
@@ -41,7 +47,13 @@ export function loadInitialProject(): InitialProject {
     : undefined;
 
   const saved = readAutosave();
-  return { project: saved ?? DEFAULT_PROJECT, notice, hadLink: linked !== null };
+  return {
+    project: saved ?? DEFAULT_PROJECT,
+    notice,
+    hadLink: linked !== null,
+    badLink: linked !== null,
+    isDefault: !saved,
+  };
 }
 
 export function readAutosave(): Project | null {
@@ -92,9 +104,10 @@ export function writeAutosave(project: Project, checkpoint?: Project): boolean {
 }
 
 /**
- * Takes a followed link's building off the address after the first successful save.
- * Left there, it would go stale with the first edit and then reopen the old
- * building over the autosave on the next reload.
+ * Takes a followed link's building off the address: a readable one after the
+ * first successful save, an unreadable one as soon as the page opens.
+ * Left there, it would go stale with the first edit (or repeat its error) and
+ * then reopen over the autosave on every reload.
  */
 export function clearLinkFromAddress(): void {
   window.history.replaceState(null, '', window.location.pathname + window.location.search);

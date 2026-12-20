@@ -1,6 +1,8 @@
+import { ENGINE_VERSION, type Basis } from '@zones/engine';
 import type { ABasis, RoofType } from '@zones/engine';
 import {
-  DEFAULT_FORM_STATE, V1_FORM_DEFAULTS,
+  DEFAULT_FORM_STATE,
+  V1_FORM_DEFAULTS,
   type FormState,
   type MonoslopeHighSideChoice,
   type RidgeAxisChoice,
@@ -20,6 +22,9 @@ import { DEFAULT_LENGTH_UNITS, type LengthUnits } from './lengthFormat';
  * needs its allowed values listed in CHOICES) or it is dropped on load.
  */
 export interface Project {
+  basis: Basis;
+  layout: 'exact' | 'rounded';
+  engineVersion: string;
   form: FormState;
   /** Board width (ft) that roof bands are rounded up to for takeoff; null when off. */
   boardSize: number | null;
@@ -27,11 +32,18 @@ export interface Project {
   units: LengthUnits;
 }
 
-export const DEFAULT_PROJECT: Project = { form: DEFAULT_FORM_STATE, boardSize: null, units: DEFAULT_LENGTH_UNITS };
+export const DEFAULT_PROJECT: Project = {
+  basis: 'asce7-22',
+  layout: 'exact',
+  engineVersion: ENGINE_VERSION,
+  form: DEFAULT_FORM_STATE,
+  boardSize: null,
+  units: DEFAULT_LENGTH_UNITS,
+};
 
 /** Marks a file as one of ours, so opening somebody's package.json says so plainly. */
 const FILE_APP = 'zbcad-wind-zones';
-const FILE_VERSION = 1;
+const FILE_VERSION = 2;
 
 export const AUTOSAVE_KEY = 'zones.autosave';
 
@@ -54,7 +66,8 @@ export const MAX_NAME_LENGTH = 200;
 
 export type ProjectCheck = { ok: true; project: Project } | { ok: false; error: string };
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
  * Turns something read from outside into a Project, or says why it cannot.
@@ -69,6 +82,15 @@ export function checkProject(raw: unknown): ProjectCheck {
   if (raw.app !== undefined && raw.app !== FILE_APP) {
     return { ok: false, error: 'not a Wind Zone Visualizer project' };
   }
+  if (raw.version !== undefined && raw.version !== 1 && raw.version !== FILE_VERSION)
+    return { ok: false, error: 'unsupported project version' };
+  const legacy = raw.version === 1 || (raw.version === undefined && raw.basis === undefined);
+  const basis = legacy ? 'fm1-28' : raw.basis;
+  if ((basis !== 'asce7-22' && basis !== 'fm1-28') || (legacy && raw.basis !== undefined && raw.basis !== basis))
+    return { ok: false, error: 'unknown or missing calculation basis' };
+  const engineVersion = legacy ? 'legacy' : raw.engineVersion;
+  if (typeof engineVersion !== 'string' || !engineVersion.match(/^[a-zA-Z0-9.-]{1,40}$/))
+    return { ok: false, error: 'invalid engine version' };
   const rawForm = raw.form;
   if (!isRecord(rawForm)) return { ok: false, error: 'no building in it' };
 
@@ -104,6 +126,14 @@ export function checkProject(raw: unknown): ProjectCheck {
     boardSize = rawBoard;
   }
 
+  const layout = legacy ? (boardSize === null ? 'exact' : 'rounded') : raw.layout;
+  if ((layout !== 'exact' && layout !== 'rounded') || (layout === 'rounded' && boardSize === null))
+    return { ok: false, error: 'invalid layout or missing board width' };
+  if (legacy) {
+    form.applyParapetTreatment = false;
+    form.parapetContinuous = false;
+    form.stepParapetContinuous = false;
+  }
   const rawUnits = raw.units;
   if (rawUnits !== undefined && rawUnits !== 'feetInches' && rawUnits !== 'decimal') {
     return { ok: false, error: 'units is not feetInches or decimal' };
@@ -111,14 +141,24 @@ export function checkProject(raw: unknown): ProjectCheck {
 
   return {
     ok: true,
-    project: { form: form as unknown as FormState, boardSize, units: rawUnits ?? DEFAULT_LENGTH_UNITS },
+    project: {
+      basis,
+      layout,
+      engineVersion,
+      form: form as unknown as FormState,
+      boardSize,
+      units: rawUnits ?? DEFAULT_LENGTH_UNITS,
+    },
   };
 }
 
 // --- files and the autosave: the whole project, as JSON ----------------------
 
 export function serializeProject(project: Project): string {
-  return JSON.stringify({ app: FILE_APP, version: FILE_VERSION, ...project }, null, 2) + '\n';
+  return (
+    JSON.stringify({ app: FILE_APP, version: FILE_VERSION, ...project, engineVersion: ENGINE_VERSION }, null, 2) +
+    '\n'
+  );
 }
 
 export function parseProject(text: string): ProjectCheck {
@@ -154,7 +194,12 @@ export function projectFileName(project: Project): string {
  * read and edited by hand, and a field added later needs nothing done here.
  */
 export function projectToFragment(project: Project): string {
-  const params = new URLSearchParams({ v: '1' });
+  const params = new URLSearchParams({
+    v: '2',
+    basis: project.basis,
+    layout: project.layout,
+    engineVersion: ENGINE_VERSION,
+  });
   for (const key of Object.keys(DEFAULT_FORM_STATE) as (keyof FormState)[]) {
     if (project.form[key] !== V1_FORM_DEFAULTS[key]) params.set(key, String(project.form[key]));
   }
@@ -171,7 +216,8 @@ export function projectToFragment(project: Project): string {
 export function projectFromFragment(fragment: string): ProjectCheck | null {
   const params = new URLSearchParams(fragment.replace(/^#/, ''));
   const version = params.get('v');
-  if (version !== null && version !== '1') return { ok: false, error: 'unsupported link version' };
+  if (version !== null && version !== '1' && version !== '2')
+    return { ok: false, error: 'unsupported link version' };
   const form: Record<string, unknown> = {};
   for (const key of Object.keys(DEFAULT_FORM_STATE) as (keyof FormState)[]) {
     const text = params.get(key);
@@ -186,5 +232,13 @@ export function projectFromFragment(fragment: string): ProjectCheck | null {
   const board = params.get('boardSize');
   const units = params.get('units');
   if (version === null && Object.keys(form).length === 0 && board === null && units === null) return null;
-  return checkProject({ form: { ...V1_FORM_DEFAULTS, ...form }, boardSize: board === null ? null : Number(board), units: units ?? 'feetInches' });
+  return checkProject({
+    version: version === '2' ? 2 : 1,
+    basis: params.get('basis') ?? undefined,
+    layout: params.get('layout'),
+    engineVersion: params.get('engineVersion'),
+    form: { ...V1_FORM_DEFAULTS, ...form },
+    boardSize: board === null ? null : Number(board),
+    units: units ?? 'feetInches',
+  });
 }

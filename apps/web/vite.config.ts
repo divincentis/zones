@@ -24,7 +24,8 @@ export default defineConfig(({ command }) => ({
     // newer than the copy of the chunk a browser has cached, and under a
     // fixed name the two could be from different builds. A hashed name can
     // only ever be the chunk that index.js was built with.
-    // scripts/deploy.sh rsyncs with --delete, so old hashes do not pile up.
+    // scripts/deploy.sh keeps the previous release's chunks one deploy longer
+    // (for tabs still running the old index.js) and deletes anything older.
     rollupOptions: {
       output: {
         entryFileNames: 'assets/[name].js',

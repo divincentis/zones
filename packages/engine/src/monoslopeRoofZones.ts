@@ -41,7 +41,20 @@ import { isDegenerateRect, rectArea, roundUpToBoard, type ZonePiece } from './zo
 export type MonoslopeRoofZoneId = '1' | '2' | '3';
 export type MonoslopePitchBand = '3-10' | '10-30';
 
+// Plan feet after board rounding and collisions. A missing low-edge
+// middle strip has zero depth. High corners can meet before side strips do.
+export type MonoslopeApplied = {
+  highBand: number;
+  highCornerLength: number;
+  highCornersMeet: boolean;
+  lowBand: number;
+} & (
+  | { lowCornerLength: number; lowCornerDepth: number }
+  | { sideDepth: number; sidesMeet: boolean }
+);
+
 export interface MonoslopeRoofZoneResult {
+  applied: MonoslopeApplied;
   pieces: ZonePiece[];
   a: AResult;
   pitchBand: MonoslopePitchBand;
@@ -135,6 +148,14 @@ export function computeMonoslopeRoofZones(
     });
   };
 
+  // Match the tolerance used to discard degenerate pieces.
+  const meet = (depth: number) => rakeExtent - 2 * depth <= 1e-9;
+  const highExtents = {
+    highBand: highBandGeom,
+    highCornerLength: highCornerBandGeom,
+    highCornersMeet: meet(highCornerBandGeom),
+  };
+
   // --- High edge: Zone 3' corners (2a x 4a) + Zone 2' middle band (2a) ---
   addPiece('3', { xMin: 0, xMax: highBandGeom, yMin: 0, yMax: highCornerBandGeom });
   addPiece('3', { xMin: 0, xMax: highBandGeom, yMin: rakeExtent - highCornerBandGeom, yMax: rakeExtent });
@@ -147,9 +168,12 @@ export function computeMonoslopeRoofZones(
     // middle band — Zone 1 steps in to fill the gap away from the corners.
     const lowCornerBand = Math.min(2 * a.a, rakeExtent / 2);
     const lowCornerBandGeom = Math.min(round(2 * a.a), rakeExtent / 2);
-    addPiece('3', { xMin: span - lowCornerBandGeom, xMax: span, yMin: 0, yMax: lowCornerBandGeom });
+    // On a short span the 3 ft floor on a can push low corners into
+    // the high band. Its corners already cover at least as much rake.
+    const lowCornerStart = Math.max(highBandGeom, span - lowCornerBandGeom);
+    addPiece('3', { xMin: lowCornerStart, xMax: span, yMin: 0, yMax: lowCornerBandGeom });
     addPiece('3', {
-      xMin: span - lowCornerBandGeom,
+      xMin: lowCornerStart,
       xMax: span,
       yMin: rakeExtent - lowCornerBandGeom,
       yMax: rakeExtent,
@@ -167,13 +191,13 @@ export function computeMonoslopeRoofZones(
     // corners, a from edge in the field between them).
     addPiece('1', {
       xMin: highBandGeom,
-      xMax: span - lowCornerBandGeom,
+      xMax: lowCornerStart,
       yMin: 0,
       yMax: Math.min(lowCornerBandGeom, rakeExtent / 2),
     });
     addPiece('1', {
       xMin: highBandGeom,
-      xMax: span - lowCornerBandGeom,
+      xMax: lowCornerStart,
       yMin: Math.max(rakeExtent - lowCornerBandGeom, rakeExtent / 2),
       yMax: rakeExtent,
     });
@@ -190,6 +214,12 @@ export function computeMonoslopeRoofZones(
       pieces,
       a,
       pitchBand: '3-10',
+      applied: {
+        ...highExtents,
+        lowBand: meet(lowCornerBandGeom) ? 0 : lowBandGeom,
+        lowCornerLength: lowCornerBandGeom,
+        lowCornerDepth: span - lowCornerStart,
+      },
       highBand,
       highCornerBand,
       lowBand,
@@ -202,17 +232,26 @@ export function computeMonoslopeRoofZones(
 
   // --- Fig 3.4.1b: low edge + both ridge-parallel edges share one
   // uniform `a`-wide Zone 2 wrap band; no separate low corner zone.
-  addPiece('2', { xMin: highBandGeom, xMax: span, yMin: rakeExtent - lowBandGeom, yMax: rakeExtent }); // "top"
-  addPiece('2', { xMin: highBandGeom, xMax: span, yMin: 0, yMax: lowBandGeom }); // "bottom"
-  if (rakeExtent - 2 * lowBandGeom > 0) {
-    addPiece('2', { xMin: span - lowBandGeom, xMax: span, yMin: lowBandGeom, yMax: rakeExtent - lowBandGeom }); // low edge
-    addPiece('1', { xMin: highBandGeom, xMax: span - lowBandGeom, yMin: lowBandGeom, yMax: rakeExtent - lowBandGeom });
+  // On a short rake the opposing strips can meet even when the low
+  // band fits along the slope. Stop each strip at the rake midpoint.
+  const sideDepth = Math.min(lowBandGeom, rakeExtent / 2);
+  addPiece('2', { xMin: highBandGeom, xMax: span, yMin: rakeExtent - sideDepth, yMax: rakeExtent }); // "top"
+  addPiece('2', { xMin: highBandGeom, xMax: span, yMin: 0, yMax: sideDepth }); // "bottom"
+  if (rakeExtent - 2 * sideDepth > 0) {
+    addPiece('2', { xMin: span - lowBandGeom, xMax: span, yMin: sideDepth, yMax: rakeExtent - sideDepth }); // low edge
+    addPiece('1', { xMin: highBandGeom, xMax: span - lowBandGeom, yMin: sideDepth, yMax: rakeExtent - sideDepth });
   }
 
   return {
     pieces,
     a,
     pitchBand: '10-30',
+    applied: {
+      ...highExtents,
+      lowBand: meet(sideDepth) ? 0 : lowBandGeom,
+      sideDepth,
+      sidesMeet: meet(sideDepth),
+    },
     highBand,
     highCornerBand,
     lowBand,

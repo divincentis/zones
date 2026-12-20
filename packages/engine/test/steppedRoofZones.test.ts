@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeLowSlopeRoofZones } from '../src/lowSlopeRoofZones.js';
 import { computeTallRoofZones } from '../src/tallRoofZones.js';
-import {
-  computeSteppedRoofZones,
-  STEP_SEPARATE_TREATMENT_THRESHOLD_FT,
-} from '../src/steppedRoofZones.js';
+import { computeSteppedRoofZones, STEP_SEPARATE_TREATMENT_THRESHOLD_FT } from '../src/steppedRoofZones.js';
 import { sumArea, type ZonePiece } from '../src/zoneTypes.js';
 import { flatRoofBuilding, flatRoofSection } from './fixtures.js';
 
@@ -80,9 +77,7 @@ describe('computeSteppedRoofZones — treatment selection (Table 3.2.2a note, p.
     expect(forward.upper.elevation).toBeCloseTo(40);
     expect(reversed.upper.elevation).toBeCloseTo(40);
     expect(areasByZone(reversed.pieces)).toEqual(
-      Object.fromEntries(
-        Object.entries(areasByZone(forward.pieces)).map(([k, v]) => [k, expect.closeTo(v, 6)])
-      )
+      Object.fromEntries(Object.entries(areasByZone(forward.pieces)).map(([k, v]) => [k, expect.closeTo(v, 6)]))
     );
   });
 });
@@ -109,10 +104,7 @@ describe('computeSteppedRoofZones — area conservation', () => {
     it(`${name}: every piece carries the elevation of the section it sits on`, () => {
       const result = computeSteppedRoofZones(sections, 'boundingRect');
       const elevations = new Set(result.pieces.map((p) => p.elevation));
-      expect([...elevations].sort((a, b) => a! - b!)).toEqual([
-        result.lower.elevation,
-        result.upper.elevation,
-      ]);
+      expect([...elevations].sort((a, b) => a! - b!)).toEqual([result.lower.elevation, result.upper.elevation]);
     });
   }
 });
@@ -158,7 +150,14 @@ describe('computeSteppedRoofZones — reduces to Fig. 3.2.2a for a free-standing
       const step = computeSteppedRoofZones(
         [
           flatRoofSection({ id: 'lower', x: -100, y: 0, length: 100, width: shape.width, eaveHeight: 1 }),
-          flatRoofSection({ id: 'upper', x: 0, y: 0, length: shape.length, width: shape.width, eaveHeight: shape.eave }),
+          flatRoofSection({
+            id: 'upper',
+            x: 0,
+            y: 0,
+            length: shape.length,
+            width: shape.width,
+            eaveHeight: shape.eave,
+          }),
         ],
         'boundingRect'
       );
@@ -200,7 +199,7 @@ describe('computeSteppedRoofZones — a tall section takes Fig. 3.2.2f’s dimen
     }
   });
 
-  it('the tower matches Fig. 3.2.2f dimensions: band a, legs 2a by a, no Zone 1\'', () => {
+  it("the tower matches Fig. 3.2.2f dimensions: band a, legs 2a by a, no Zone 1'", () => {
     expect(upperRegion.dEdge).toBeCloseTo(reference.a);
     expect(upperRegion.legLength).toBeCloseTo(reference.cornerLeg);
     expect(upperRegion.legWidth).toBeCloseTo(reference.a);
@@ -228,7 +227,14 @@ describe('computeSteppedRoofZones — a tall section takes Fig. 3.2.2f’s dimen
       const step = computeSteppedRoofZones(
         [
           flatRoofSection({ id: 'lower', x: -100, y: 0, length: 100, width: shape.width, eaveHeight: 1 }),
-          flatRoofSection({ id: 'upper', x: 0, y: 0, length: shape.length, width: shape.width, eaveHeight: shape.eave }),
+          flatRoofSection({
+            id: 'upper',
+            x: 0,
+            y: 0,
+            length: shape.length,
+            width: shape.width,
+            eaveHeight: shape.eave,
+          }),
         ],
         'boundingRect'
       );
@@ -242,7 +248,7 @@ describe('computeSteppedRoofZones — a tall section takes Fig. 3.2.2f’s dimen
     }
   });
 
-  it('two tall sections within 10 ft are one tall roof: conserved area, no Zone 1\'', () => {
+  it("two tall sections within 10 ft are one tall roof: conserved area, no Zone 1'", () => {
     const combined = computeSteppedRoofZones(offsetStep(95, 100), 'boundingRect');
     expect(combined.treatment).toBe('combined');
     expect(combined.regions[0]!.regime.regime).toBe('tall');
@@ -352,15 +358,13 @@ describe('computeSteppedRoofZones — parapet corner credit', () => {
       flatRoofSection({ id: 'upper', x: 100, y: 0, length: 60, width: 50, eaveHeight: 40, parapetHeight: h }),
     ] as const;
 
-  it('credits Zone 3 to Zone 2 when both sections carry a >= 3 ft parapet', () => {
+  it('FM128-P01 retains Zone 3 when both sections carry a >= 3 ft parapet', () => {
     const result = computeSteppedRoofZones(withParapets(3), 'boundingRect');
-    expect(result.parapetCreditsCorners).toBe(true);
-    expect(sumArea(result.pieces, '3')).toBe(0);
+    expect(sumArea(result.pieces, '3')).toBeGreaterThan(0);
   });
 
   it('does not credit when a section’s parapet is under 3 ft', () => {
     const result = computeSteppedRoofZones(withParapets(2.9), 'boundingRect');
-    expect(result.parapetCreditsCorners).toBe(false);
     expect(sumArea(result.pieces, '3')).toBeGreaterThan(0);
   });
 
@@ -372,7 +376,7 @@ describe('computeSteppedRoofZones — parapet corner credit', () => {
       ],
       'boundingRect'
     );
-    expect(result.parapetCreditsCorners).toBe(false);
+    expect(sumArea(result.pieces, '3')).toBeGreaterThan(0);
   });
 });
 
@@ -450,9 +454,7 @@ function zoneAt(pieces: ZonePiece[], x: number, y: number): string | undefined {
   const hit = pieces.find((p) => {
     const xsOf = p.vertices.map((v) => v[0]);
     const ysOf = p.vertices.map((v) => v[1]);
-    return (
-      x > Math.min(...xsOf) && x < Math.max(...xsOf) && y > Math.min(...ysOf) && y < Math.max(...ysOf)
-    );
+    return x > Math.min(...xsOf) && x < Math.max(...xsOf) && y > Math.min(...ysOf) && y < Math.max(...ysOf);
   });
   return hit?.zoneId;
 }

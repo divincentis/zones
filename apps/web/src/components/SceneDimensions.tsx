@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import { Html } from '@react-three/drei';
 import {
+  rectangleMeasures,
   roofHeightAt,
   localToWorld,
   resolveMonoslopeGeometry,
@@ -18,7 +19,14 @@ import { planToWorld, type Vec3 } from '../lib/vec3';
 import { DimensionLine } from './Dimension3D';
 import { LabelCollisionProvider, useCollidableLabelRef } from './LabelCollision';
 import { steppedSections, type PlanRect } from '../lib/steppedSections';
-import { fmt, fmtDoubledWidth, fmtWidth, roundUpToBoard } from '../lib/zoneDimensions';
+import {
+  monoslopeDimensions,
+  fmt,
+  fmtDoubledWidth,
+  fmtWidth,
+  roundUpToBoard,
+  shownExtent,
+} from '../lib/zoneDimensions';
 import { DEFAULT_LENGTH_UNITS, formatLength, type LengthUnits } from '../lib/lengthFormat';
 
 /**
@@ -79,9 +87,7 @@ export interface Facing {
  * Fig. 3.2.2f (leg a thick and 2a long, band a, no Zone 1'). Drawn inside the roof plan (on the actual zone
  * they measure) rather than floating outside the building footprint, so
  * each dimension reads next to the zone it describes. The leg dimension
- * only applies when Zone 3 actually exists — a parapet >= 3 ft credits the
- * corner to Zone 2, at which point the leg/far-corner split inside that
- * corner square is no longer a real zone boundary.
+ * only applies when Zone 3 and the adjacent zone both exist.
  */
 function RoofDimensions({
   topHeight,
@@ -107,31 +113,14 @@ function RoofDimensions({
   const roofMinY = Math.min(...roofYs);
   const roofMaxY = Math.max(...roofYs);
 
-  const tall = isTallRoofResult(roof);
-  const band = tall ? roof.a : roof.dEdge;
-  const legLength = tall ? roof.cornerLeg : roof.dEdge;
-  const legThickness = tall ? roof.a : roof.legWidth;
-  const interior = tall ? 0 : roof.dInterior;
-  const hasZone1Prime = !tall && roof.hasZone1Prime;
-
-  // Exact (unrounded) clamped distances — used only as the "(min ...)"
-  // figure inside fmtWidth's label text, never for a line position or a
-  // residual, so board-rounding can't leak into them the wrong way.
-  const dEdgeXExact = Math.min(band, (roofMaxX - roofMinX) / 2);
-  const dEdgeYExact = Math.min(band, (roofMaxY - roofMinY) / 2);
-  const legLenXExact = Math.min(legLength, (roofMaxX - roofMinX) / 2);
-  const legWExact = Math.min(legThickness, dEdgeXExact, dEdgeYExact);
-
-  // Board-rounded (when boardSize is set) clamped distances — these drive
-  // every dimension LINE's position and the Zone 1/1' residual, so the
-  // call-outs stay aligned with the actual (also board-rounded) 3D pieces.
-  const round = (n: number) => (boardSize ? roundUpToBoard(n, boardSize) : n);
-  const dEdgeX = Math.min(round(band), (roofMaxX - roofMinX) / 2);
-  const dEdgeY = Math.min(round(band), (roofMaxY - roofMinY) / 2);
-  const legLenX = Math.min(round(legLength), (roofMaxX - roofMinX) / 2);
-  const legW = Math.min(round(legThickness), dEdgeX, dEdgeY);
-  const dIntX = Math.min(round(interior), (roofMaxX - roofMinX) / 2);
-  const dIntY = Math.min(round(interior), (roofMaxY - roofMinY) / 2);
+  const m = rectangleMeasures(roof, boardSize ?? undefined);
+  const { prime: hasZone1Prime, strip: legW } = m;
+  const dEdgeY = m.band.y,
+    legLenX = m.leg.x,
+    dIntX = m.inner.x,
+    dIntY = m.inner.y;
+  // Same figures as the zone tables: a board-rounded width keeps its exact minimum alongside.
+  const shown = (value: number, nominal: number) => shownExtent(value, nominal, boardSize ?? undefined, units);
   // When Zone 1' exists, it's a rectangular field beyond both 1.2h interior
   // boundaries — a plan shape, not a band, so a foreman needs both its
   // length and width to lay it out (they aren't equal unless the roof is
@@ -203,26 +192,28 @@ function RoofDimensions({
           <DimensionLine
             from={at(nearX, nearY + (dirY * legW) / 2)}
             to={at(nearX + dirX * legW, nearY + (dirY * legW) / 2)}
-            label={`Zone 3 leg W = ${fmtWidth(legWExact, boardSize ?? undefined, units)}`}
+            label={`Zone 3 leg W = ${shown(legW, m.thickness.nominal)}`}
             color={AMBER}
             priority={DIM_PRIORITY.zone3}
             retreat
           />
-          <DimensionLine
-            from={at(nearX, nearY - dirY * legLenOutset)}
-            to={at(nearX + dirX * legLenX, nearY - dirY * legLenOutset)}
-            label={`Zone 3 leg L = ${fmtWidth(legLenXExact, boardSize ?? undefined, units)}`}
-            color={AMBER}
-            priority={DIM_PRIORITY.zone3}
-            retreat
-          />
+          {m.layout !== 'Continuous corner perimeter' && (
+            <DimensionLine
+              from={at(nearX, nearY - dirY * legLenOutset)}
+              to={at(nearX + dirX * legLenX, nearY - dirY * legLenOutset)}
+              label={`Zone 3 leg L = ${shown(legLenX, m.leg.nominal)}`}
+              color={AMBER}
+              priority={DIM_PRIORITY.zone3}
+              retreat
+            />
+          )}
         </>
       )}
-      {zone1Exists && (
+      {zone1Exists && zone2Exists && (
         <DimensionLine
           from={at(bandX, nearY)}
           to={at(bandX, nearY + dirY * dEdgeY)}
-          label={`Zone 2 = ${fmtWidth(dEdgeYExact, boardSize ?? undefined, units)}`}
+          label={`Zone 2 = ${shown(dEdgeY, m.band.nominal)}`}
           color={AMBER}
           priority={DIM_PRIORITY.zone2}
           retreat
@@ -391,14 +382,9 @@ function MonoslopeRoofDimensions({
   const slopeExtent = slopeAxis === 'u' ? frame.length : frame.width;
   const ridgeParallelExtent = slopeAxis === 'u' ? frame.width : frame.length;
 
-  // Board-rounded band distances drive line positions (matching the actual,
-  // also-rounded 3D pieces); fmtWidth is still given the exact roof.* value
-  // for its own "(min ...)" figure.
-  const round = (n: number) => (boardSize ? roundUpToBoard(n, boardSize) : n);
-  const highBand = round(roof.highBand);
-  const highCornerBand = round(roof.highCornerBand);
-  const lowBand = round(roof.lowBand);
-  const lowCornerBand = roof.lowCornerBand > 1e-6 ? round(roof.lowCornerBand) : 0;
+  const m = roof.applied;
+  const { highBand, highCornerLength: highCornerBand, lowBand } = m;
+  const { labels } = monoslopeDimensions(roof, boardSize ?? undefined, units);
 
   // The slope-axis coordinate (x, distance from the high edge) is fixed by
   // the roof's physical geometry, not the camera. Only the ridge-parallel
@@ -418,12 +404,8 @@ function MonoslopeRoofDimensions({
     planToWorld(toWorld(x, nearRidgeCoord + dirRidge * ridgeCoord), y);
 
   const gap = Math.min(highBand, highCornerBand, maxSpan * 0.03);
-  const lowGap = Math.min(lowBand, lowCornerBand || lowBand, maxSpan * 0.06);
-  // The depth dimension's row is pushed past the corner square entirely
-  // (rather than nudged by a small multiplier) so it lands in the open
-  // Zone 2' field beyond, clear of the width dimension's column regardless
-  // of viewing angle — this roof is often viewed nearly edge-on to its
-  // high wall, which can flatten small offsets down to nothing on screen.
+  const lowGap = 'lowCornerLength' in m ? Math.min(m.lowCornerLength / 2, maxSpan * 0.06) : 0;
+  // Anchor the band dimension past the high corner when there is room.
   const depthRow = Math.min(highCornerBand + gap, ridgeParallelExtent / 2);
 
   return (
@@ -431,30 +413,36 @@ function MonoslopeRoofDimensions({
       <DimensionLine
         from={at(gap, 0)}
         to={at(gap, highCornerBand)}
-        label={`Zone 3 (high corner) = ${fmtWidth(roof.highCornerBand, boardSize ?? undefined, units)}`}
+        label={`Zone 3 (high corner) = ${labels.highCorner}`}
         color={AMBER}
       />
       <DimensionLine
         from={at(0, depthRow)}
         to={at(highBand, depthRow)}
-        label={`Zone 2/3 (high side) = ${fmtWidth(roof.highBand, boardSize ?? undefined, units)}`}
+        label={`Zone ${m.highCornersMeet ? '3' : '2/3'} (high side) = ${labels.high}`}
         color={BLUE}
       />
-      {/* Drawn at mid-edge (not near the corner) so it can't overlap the
-          low-corner dimension below — a small offset from the corner isn't
-          reliable here since this roof is often viewed nearly edge-on. */}
-      <DimensionLine
-        from={at(slopeExtent - lowBand, ridgeParallelExtent / 2)}
-        to={at(slopeExtent, ridgeParallelExtent / 2)}
-        label={`Zone 2 (low side) = ${fmtWidth(roof.lowBand, boardSize ?? undefined, units)}`}
-        color={AMBER}
-      />
-      {lowCornerBand > 1e-6 && (
+      {lowBand > 0 && (
         <DimensionLine
-          from={at(slopeExtent - lowCornerBand, lowGap)}
+          from={at(slopeExtent - lowBand, ridgeParallelExtent / 2)}
+          to={at(slopeExtent, ridgeParallelExtent / 2)}
+          label={`Zone 2 (low side) = ${labels.low}`}
+          color={AMBER}
+        />
+      )}
+      {'lowCornerDepth' in m ? (
+        <DimensionLine
+          from={at(slopeExtent - m.lowCornerDepth, lowGap)}
           to={at(slopeExtent, lowGap)}
-          label={`Zone 3 (low corner, sq.) = ${fmtWidth(roof.lowCornerBand, boardSize ?? undefined, units)}`}
+          label={`Zone 3 (low corner) = ${labels.lowCorner}`}
           color={BLUE}
+        />
+      ) : (
+        <DimensionLine
+          from={at((highBand + slopeExtent) / 2, 0)}
+          to={at((highBand + slopeExtent) / 2, m.sideDepth)}
+          label={`Zone 2 (wrap) = ${labels.side}`}
+          color={AMBER}
         />
       )}
     </group>
@@ -726,7 +714,7 @@ function WallCornerDimensions({
                 color={RED}
               />
             )}
-            <CornerLabel position={at(labelPos)} color={RED} text={`a = ${formatLength(walls.a.a, units)}`} />
+            <CornerLabel position={at(labelPos)} color={RED} text={`a = ${formatLength(walls.a!.a, units)}`} />
           </group>
         );
       })}
@@ -881,7 +869,7 @@ export function SceneDimensions({
             boardSize={boardSize}
           />
         )}
-        <WallCornerDimensions building={building} walls={walls} maxSpan={maxSpan} facing={facing} />
+        {walls.a && <WallCornerDimensions building={building} walls={walls} maxSpan={maxSpan} facing={facing} />}
         {step && (
           <WallCornerDimensions building={step.upper} walls={step.upperWalls} maxSpan={maxSpan} facing={facing} />
         )}

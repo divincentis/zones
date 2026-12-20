@@ -1,3 +1,4 @@
+import { ENGINE_VERSION } from '@zones/engine';
 import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BuildingForm } from './components/BuildingForm';
 import { PlanView2D } from './components/PlanView2D';
@@ -48,8 +49,8 @@ class ViewBoundary extends Component<{ children: ReactNode }, { failed: boolean 
       <div className="app-error" role="alert">
         <h2>The 3D view didn&apos;t load</h2>
         <p>
-          The plan, the figures and the PDF still work — choose 2D above. Reloading the page usually brings the
-          3D view back.
+          The plan, the figures and the PDF still work — choose 2D above. Reloading the page usually brings the 3D
+          view back.
         </p>
         <p style={{ marginTop: 12 }}>
           <button type="button" className="view-button" onClick={() => window.location.reload()}>
@@ -61,7 +62,7 @@ class ViewBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   }
 }
 
-type ExportState = 'idle' | 'working' | 'done' | 'failed';
+type ExportState = 'idle' | 'working' | 'done' | { error: string };
 
 /**
  * The three panels. Side by side on a wide screen; on a phone only one is
@@ -83,7 +84,10 @@ export function App() {
   const [initial] = useState(loadInitialProject);
   const [building, setBuilding] = useState<FormState>(initial.project.form);
   const [title, setTitle] = useState(initial.project.form.projectName);
-  const form = useMemo(() => building.projectName === title ? building : { ...building, projectName: title }, [building, title]);
+  const form = useMemo(
+    () => (building.projectName === title ? building : { ...building, projectName: title }),
+    [building, title]
+  );
   const [view, setView] = useState<ViewMode>('3d');
   const [panel, setPanel] = useState<Panel>('view');
   const [hovered, setHovered] = useState<HoverInfo | null>(null);
@@ -95,7 +99,11 @@ export function App() {
   const [touched, setTouched] = useState<HoverInfo | null>(null);
   const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
   /** Board width (ft) to round zone widths up to for takeoff, e.g. 4 or 8 ft. null = off. */
+  const [basis, setBasis] = useState(initial.project.basis);
+  const [layout, setLayout] = useState(initial.project.layout);
+  const [savedEngine, setSavedEngine] = useState(initial.project.engineVersion);
   const [boardSize, setBoardSize] = useState<number | null>(initial.project.boardSize);
+  const activeBoard = layout === 'rounded' ? boardSize : null;
   const [units, setUnits] = useState<LengthUnits>(initial.project.units);
   const [disclaimerAcknowledged, setDisclaimerAcknowledged] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -106,14 +114,40 @@ export function App() {
   const lookFrom = (next: StandardView) => setViewRequest((last) => ({ view: next, id: last.id + 1 }));
 
   // A name edit changes the report title but leaves every coordinate intact.
-  const outcome = useMemo(() => computeZones(building, boardSize ?? undefined), [building, boardSize]);
-  const project = useMemo(() => ({ form, boardSize, units }), [form, boardSize, units]);
-  const checkpoint = useRef<Project | undefined>(initial.project);
+  // Parapet treatment only exists for FM 1-28 flat roofs, the only place its checkbox shows. Elsewhere the
+  // saved choice is kept but not sent, so it cannot raise a warning the user has no control to clear.
+  const outcome = useMemo(() => {
+    const treatable = basis === 'fm1-28' && building.roofType === 'flat';
+    const input = treatable ? building : { ...building, applyParapetTreatment: false };
+    return computeZones(input, boardSize ?? undefined, { basis, layout });
+  }, [building, boardSize, basis, layout]);
+  // Whether FM 1-28 could zone what ASCE rejects; only asked while the ASCE error is showing.
+  const fmCanZone = useMemo(
+    () => !outcome.ok && basis === 'asce7-22' && computeZones(building, boardSize ?? undefined).ok,
+    [outcome, basis, building, boardSize]
+  );
+  const project = useMemo(
+    () => ({ form, boardSize, units, basis, layout, engineVersion: ENGINE_VERSION }),
+    [form, boardSize, units, basis, layout]
+  );
+  // The untouched default is not a job anyone made, so it is not worth keeping in History.
+  const checkpoint = useRef<Project | undefined>(initial.isDefault ? undefined : initial.project);
+  // Idempotent, so StrictMode's second run is harmless.
+  useEffect(() => {
+    if (initial.badLink && window.location.hash) clearLinkFromAddress();
+  }, [initial]);
   const lastSaved = useRef(initial.project);
   const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {
     const previous = lastSaved.current;
-    if (previous.form === form && previous.units === units && previous.boardSize === boardSize) return;
+    if (
+      previous.form === form &&
+      previous.units === units &&
+      previous.boardSize === boardSize &&
+      previous.layout === layout &&
+      previous.basis === basis
+    )
+      return;
     if (!checkProject(project).ok) return;
     const flush = () => {
       if (lastSaved.current === project) return;
@@ -122,11 +156,15 @@ export function App() {
       if (saved) {
         lastSaved.current = project;
         checkpoint.current = undefined;
+        // Stored with the current engine now, so the legacy-rules notice has served its purpose.
+        setSavedEngine(ENGINE_VERSION);
         if (initial.hadLink && window.location.hash) clearLinkFromAddress();
       }
     };
     const timer = window.setTimeout(flush, 300);
-    const hide = () => { if (document.hidden) flush(); };
+    const hide = () => {
+      if (document.hidden) flush();
+    };
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', hide);
     return () => {
@@ -140,6 +178,9 @@ export function App() {
     checkpoint.current = project;
     setBuilding(next.form);
     setTitle(next.form.projectName);
+    setBasis(next.basis);
+    setLayout(next.layout);
+    setSavedEngine(next.engineVersion);
     setBoardSize(next.boardSize);
     setUnits(next.units);
   };
@@ -156,7 +197,16 @@ export function App() {
   }, []);
 
   // Its area is stale the moment the building changes.
-  useEffect(() => { setTouched(null); setHovered(null); }, [outcome, units]);
+  useEffect(() => {
+    setTouched(null);
+    setHovered(null);
+  }, [outcome, units]);
+
+  useEffect(() => {
+    if (exporting !== 'done') return;
+    const timer = window.setTimeout(() => setExporting('idle'), 5000);
+    return () => window.clearTimeout(timer);
+  }, [exporting]);
 
   // The PDF writer is the other heavy piece, wanted only when asked for.
   const exportPdf = async () => {
@@ -167,12 +217,11 @@ export function App() {
       const { exportZonePdf } = await import('./lib/pdfExport');
       // From the 3D view the PDF leads with that view as framed; from the
       // plan there is no framed view, so it leads with the plan.
-      exportZonePdf(snapshot, outcome.result, form, boardSize ?? undefined, units, APP_VERSION);
+      exportZonePdf(snapshot, outcome.result, form, activeBoard ?? undefined, units, APP_VERSION);
       setExporting('done');
-    } catch {
-      setExporting('failed');
+    } catch (error) {
+      setExporting({ error: error instanceof Error ? error.message : String(error) });
     }
-    window.setTimeout(() => setExporting('idle'), 5000);
   };
 
   const handleHover = (info: HoverInfo | null) => {
@@ -182,9 +231,7 @@ export function App() {
 
   return (
     <div className="app">
-      {!disclaimerAcknowledged && (
-        <DisclaimerModal onAcknowledge={() => setDisclaimerAcknowledged(true)} />
-      )}
+      {!disclaimerAcknowledged && <DisclaimerModal onAcknowledge={() => setDisclaimerAcknowledged(true)} />}
       {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
       <aside className="app-panel app-inputs" data-active={panel === 'inputs'}>
         <h1 style={{ fontSize: 15, margin: '0 0 4px' }}>
@@ -202,15 +249,87 @@ export function App() {
         </div>
         <ProjectBar project={project} onOpen={openProject} initialNotice={initial.notice} />
         {saveFailed && <p role="alert">Autosave failed. Save a file before leaving.</p>}
+        <div className="basis-controls">
+          <label>
+            Calculation basis
+            <select value={basis} onChange={(e) => setBasis(e.target.value as Project['basis'])}>
+              <option value="asce7-22">ASCE 7-22 · preliminary</option>
+              <option value="fm1-28">FM 1-28 · April 2026</option>
+            </select>
+          </label>
+          {savedEngine !== ENGINE_VERSION && (
+            <p>
+              Opened from {savedEngine} rules. Recalculated with engine {ENGINE_VERSION}. Review dimensions and
+              parapet treatment.
+            </p>
+          )}
+          {basis === 'asce7-22' && (
+            <p>Rectangular roofs only. Wall zones and parapet treatment are unavailable.</p>
+          )}
+          {outcome.ok &&
+            outcome.result.reference.warnings
+              .filter((w) => w.startsWith('Between'))
+              .map((w) => <p key={w}>{w}</p>)}
+        </div>
         <BuildingForm
+          asce={basis === 'asce7-22'}
           form={form}
           onChange={setBuilding}
           onNameChange={setTitle}
           boardSize={boardSize}
-          onBoardSizeChange={setBoardSize}
+          onBoardSizeChange={(v) => {
+            // Only toggling the board takeoff picks a layout; a width change keeps the user's choice.
+            if ((v === null) !== (boardSize === null)) setLayout(v === null ? 'exact' : 'rounded');
+            setBoardSize(v);
+          }}
           units={units}
           onUnitsChange={setUnits}
         />
+        <div className="basis-controls">
+          {boardSize !== null && (
+            <label>
+              Drawing and export
+              <select value={layout} onChange={(e) => setLayout(e.target.value as Project['layout'])}>
+                <option value="exact">Exact</option>
+                <option value="rounded">Board-rounded</option>
+              </select>
+            </label>
+          )}
+          {basis === 'fm1-28' && form.roofType === 'flat' && (
+            <>
+              {form.parapetHeight > 0 && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={form.parapetContinuous}
+                    onChange={(e) => setBuilding({ ...form, parapetContinuous: e.target.checked })}
+                  />{' '}
+                  Continuous perimeter parapet
+                </label>
+              )}
+              {form.stepEnabled && form.stepParapetHeight > 0 && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={form.stepParapetContinuous}
+                    onChange={(e) => setBuilding({ ...form, stepParapetContinuous: e.target.checked })}
+                  />{' '}
+                  Continuous on section 2
+                </label>
+              )}
+              {outcome.ok && (outcome.result.treatment.eligible || form.applyParapetTreatment) && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={form.applyParapetTreatment}
+                    onChange={(e) => setBuilding({ ...form, applyParapetTreatment: e.target.checked })}
+                  />{' '}
+                  Use Zone 2 values for qualifying corners
+                </label>
+              )}
+            </>
+          )}
+        </div>
       </aside>
 
       <main className="app-panel app-view" data-active={panel === 'view'}>
@@ -238,7 +357,12 @@ export function App() {
                     ['front', 'Front'],
                   ] as const
                 ).map(([standard, label]) => (
-                  <button key={standard} type="button" className="view-button view-button-small" onClick={() => lookFrom(standard)}>
+                  <button
+                    key={standard}
+                    type="button"
+                    className="view-button view-button-small"
+                    onClick={() => lookFrom(standard)}
+                  >
                     {label}
                   </button>
                 ))}
@@ -256,13 +380,11 @@ export function App() {
           <div className="view-export">
             {outcome.ok && (
               <>
-                <span role="status">
-                  {exporting === 'done'
-                    ? 'PDF saved'
-                    : exporting === 'failed'
-                      ? 'The PDF could not be made — reload and try again'
-                      : ''}
-                </span>
+                {typeof exporting === 'object' ? (
+                  <span role="alert">PDF export failed. {exporting.error}</span>
+                ) : (
+                  <span role="status">{exporting === 'done' ? 'PDF saved' : ''}</span>
+                )}
                 <button
                   type="button"
                   className="view-button view-button-primary"
@@ -279,6 +401,10 @@ export function App() {
           </div>
         </div>
 
+        <div className="basis-stamp">
+          {basis === 'asce7-22' ? 'ASCE 7-22 · preliminary' : 'FM 1-28'} ·{' '}
+          {activeBoard ? activeBoard + ' ft boards' : 'Exact'} · Engine {ENGINE_VERSION}
+        </div>
         {outcome.ok ? (
           view === '3d' ? (
             <ViewBoundary>
@@ -299,7 +425,7 @@ export function App() {
                   onHover={handleHover}
                   hovered={hovered}
                   onCanvasReady={setCanvasEl}
-                  boardSize={boardSize}
+                  boardSize={activeBoard}
                   units={units}
                   showLabels={showLabels}
                   viewRequest={viewRequest}
@@ -313,6 +439,11 @@ export function App() {
           <div className="app-error" role="alert">
             <h2>This building can&apos;t be zoned yet</h2>
             <p>{outcome.error}</p>
+            {fmCanZone && (
+              <button className="view-button" onClick={() => setBasis('fm1-28')}>
+                Switch to FM 1-28
+              </button>
+            )}
           </div>
         )}
 
@@ -343,7 +474,7 @@ export function App() {
             result={outcome.result}
             form={form}
             hovered={hovered}
-            boardSize={boardSize}
+            boardSize={activeBoard}
             units={units}
           />
         ) : (

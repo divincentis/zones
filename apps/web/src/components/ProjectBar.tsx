@@ -57,7 +57,7 @@ export function ProjectBar({ project, onOpen, initialNotice }: Props) {
   const open = async (file: File) => {
     const text = await file.text();
     const cad = /\.zbcad\.json$/i.test(file.name);
-    const read = cad ? importFootprint(text) : parseProject(text);
+    const read = cad ? importFootprint(text, project) : parseProject(text);
     if (read.ok) {
       onOpen(read.project);
       say(cad ? 'Imported footprint only. Check height and roof settings before use.' : `Opened ${file.name}.`);

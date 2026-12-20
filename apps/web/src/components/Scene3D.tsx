@@ -3,7 +3,7 @@ import { CameraRig, standardViewOffset, CAMERA_FOV, type ViewRequest } from './C
 import { roofFaces } from '../lib/sceneModel';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, GizmoHelper, GizmoViewport } from '@react-three/drei';
-import type { Vec2 } from '@zones/engine';
+import { roofHeightAt, type Vec2 } from '@zones/engine';
 import { SceneDimensions, type Facing } from './SceneDimensions';
 import { zoneSurfaceArea, type ComputationResult } from '../lib/buildModel';
 import type { AnyZoneId } from '../lib/zoneColors';
@@ -160,12 +160,39 @@ export function Scene3D({
             corners={corners}
             color={colors[zoneId] ?? '#999'}
             hovered={isHovered}
-            onHoverStart={() => onHover(describeRoofHover(zoneId, zoneSurfaceArea(result, zoneId), roof, units))}
+            onHoverStart={() => onHover(describeRoofHover(zoneId, zoneSurfaceArea(result, zoneId), result, units))}
             onHoverEnd={() => onHover(null)}
           />
         );
       })}
 
+      {/* Neutral context only. Split each edge at its midpoint for gable peaks. */}
+      {!walls.a &&
+        building.vertices.flatMap((a, i) => {
+          const b = building.vertices[(i + 1) % building.vertices.length]!;
+          const m: Vec2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          const height = roofHeightAt(building);
+          return (
+            [
+              [a, m],
+              [m, b],
+            ] as const
+          ).map(([p, q], j) => (
+            <ZoneQuad
+              key={'context' + i + j}
+              color="#939ca7"
+              hovered={false}
+              onHoverStart={() => onHover(null)}
+              onHoverEnd={() => onHover(null)}
+              corners={[
+                planToWorld(p, 0),
+                planToWorld(q, 0),
+                planToWorld(q, height(q)),
+                planToWorld(p, height(p)),
+              ]}
+            />
+          ));
+        })}
       {/* Both sections' walls when stepped. The engine has already dropped the
           lower section's buried wall and raised the upper section's shared
           wall to the lower roof line (steppedWallZones.ts), so this renders
@@ -194,6 +221,7 @@ export function Scene3D({
                   describeWallHover(
                     zoneId,
                     zoneSurfaceArea(result, zoneId),
+                    result.reference.basis,
                     section.walls,
                     units,
                     step ? (s === 0 ? 'lower section' : 'upper section') : undefined
