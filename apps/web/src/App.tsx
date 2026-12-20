@@ -12,7 +12,7 @@ import type { HoverInfo } from './lib/hoverInfo';
 import type { LengthUnits } from './lib/lengthFormat';
 import { captureView } from './lib/captureView';
 import { checkProject, type Project } from './lib/project';
-import { clearLinkFromAddress, loadInitialProject, writeAutosave } from './lib/projectStorage';
+import { clearLinkFromAddress, loadInitialProject, readLink, writeAutosave, type Notice } from './lib/projectStorage';
 import { ZONE_LABELS } from './lib/zoneColors';
 import { APP_VERSION } from './version';
 
@@ -79,9 +79,11 @@ const PANEL_LABELS: Record<Panel, string> = {
 };
 
 export function App() {
-  // Where the building came from is settled once, as the page opens: a
-  // followed link, else what was here last time, else the default.
+  // Where the building came from as the page opens: a followed link, else
+  // what was here last time, else the default. A link followed later in the
+  // same page is picked up on hashchange, below.
   const [initial] = useState(loadInitialProject);
+  const [notice, setNotice] = useState<Notice | undefined>(initial.notice);
   const [building, setBuilding] = useState<FormState>(initial.project.form);
   const [title, setTitle] = useState(initial.project.form.projectName);
   const form = useMemo(
@@ -141,6 +143,10 @@ export function App() {
   }, [initial]);
   const lastSaved = useRef(initial.project);
   const [saveFailed, setSaveFailed] = useState(false);
+  /** The fragment of the link the open building was previewed from, until that building is first saved. */
+  const linkOrigin = useRef<string | null>(initial.hadLink && !initial.badLink ? window.location.hash : null);
+  /** Saves edits still waiting for the autosave timer; true when there are none left. */
+  const pendingFlush = useRef<(() => boolean) | null>(null);
   useEffect(() => {
     const previous = lastSaved.current;
     if (
@@ -152,8 +158,9 @@ export function App() {
     )
       return;
     if (!checkProject(project).ok) return;
+    const origin = linkOrigin.current;
     const flush = () => {
-      if (lastSaved.current === project) return;
+      if (lastSaved.current === project) return true;
       const saved = writeAutosave(project, checkpoint.current);
       setSaveFailed(!saved);
       if (saved) {
@@ -161,9 +168,16 @@ export function App() {
         checkpoint.current = undefined;
         // Stored with the current engine now, so the legacy-rules notice has served its purpose.
         setSavedEngine(ENGINE_VERSION);
-        if (initial.hadLink && window.location.hash) clearLinkFromAddress();
+        // The link this building was previewed from comes off the address, and only that one: a link
+        // followed since then belongs to the building now open, and stays for it.
+        if (origin !== null && linkOrigin.current === origin) {
+          if (window.location.hash === origin) clearLinkFromAddress();
+          linkOrigin.current = null;
+        }
       }
+      return saved;
     };
+    pendingFlush.current = flush;
     const timer = window.setTimeout(flush, 300);
     const hide = () => {
       if (document.hidden) flush();
@@ -171,11 +185,50 @@ export function App() {
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', hide);
     return () => {
+      if (pendingFlush.current === flush) pendingFlush.current = null;
       window.clearTimeout(timer);
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', hide);
     };
-  }, [project, initial]);
+  }, [project]);
+
+  // A link followed within the open page — pasted over this one, or reached with Back or Forward — changes
+  // only the fragment, so the page does not reload. It opens as a preview, as it would on a fresh load: shown,
+  // not saved until edited, with the job before it kept in History by that first save.
+  useEffect(() => {
+    const follow = () => {
+      const linked = readLink(window.location.hash);
+      if (!linked) return;
+      if (!linked.ok) {
+        setNotice(linked.notice);
+        clearLinkFromAddress();
+        return;
+      }
+      // Whatever was typed into the open building is saved before the link replaces it on screen.
+      if (pendingFlush.current && !pendingFlush.current()) {
+        setNotice({
+          text: 'The shared building was not opened: your changes could not be saved first. Save a file, then follow the link again.',
+          error: true,
+        });
+        return;
+      }
+      const next = linked.project;
+      linkOrigin.current = window.location.hash;
+      // A preview: nothing to save until it is edited. Its first save keeps it and the job before it in History.
+      lastSaved.current = next;
+      checkpoint.current = next;
+      setBuilding(next.form);
+      setTitle(next.form.projectName);
+      setBasis(next.basis);
+      setLayout(next.layout);
+      setSavedEngine(next.engineVersion);
+      setBoardSize(next.boardSize);
+      setUnits(next.units);
+      setNotice(linked.notice);
+    };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
 
   const openProject = (next: Project) => {
     checkpoint.current = project;
@@ -250,7 +303,7 @@ export function App() {
         <div style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 10px', minHeight: 15 }}>
           {form.projectName.trim()}
         </div>
-        <ProjectBar project={project} onOpen={openProject} initialNotice={initial.notice} />
+        <ProjectBar project={project} onOpen={openProject} notice={notice} />
         {saveFailed && <p role="alert">Autosave failed. Save a file before leaving.</p>}
         <div className="basis-controls">
           <label>

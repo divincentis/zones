@@ -1,19 +1,14 @@
 import { importFootprint } from '../lib/exchange';
 import { useEffect, useRef, useState } from 'react';
 import { checkProject, DEFAULT_PROJECT, parseProject, projectFileName, serializeProject, type Project } from '../lib/project';
-import { previousProjects, shareUrl } from '../lib/projectStorage';
+import { previousProjects, shareUrl, type Notice } from '../lib/projectStorage';
 
 interface Props {
   project: Project;
   /** Replaces the open building — with a file's, or with the default one. */
   onOpen: (project: Project) => void;
-  /** Something to say as the page opens: that a link was followed, or could not be. */
-  initialNotice?: Notice;
-}
-
-interface Notice {
-  text: string;
-  error?: boolean;
+  /** Something to say about how the open building arrived: that a link was followed, or could not be. Shown each time a new one is given. */
+  notice?: Notice;
 }
 
 /**
@@ -22,10 +17,16 @@ interface Notice {
  * are for moving one somewhere else: a file to keep with the job, a link to
  * send to someone.
  */
-export function ProjectBar({ project, onOpen, initialNotice }: Props) {
-  const [notice, setNotice] = useState<Notice | null>(initialNotice ?? null);
+export function ProjectBar({ project, onOpen, notice: given }: Props) {
+  const [notice, setNotice] = useState<Notice | null>(given ?? null);
   /** A link that could not be put on the clipboard, shown to be copied by hand instead. */
   const [linkToCopy, setLinkToCopy] = useState<string | null>(null);
+  // A link followed after the page opened brings its own notice.
+  useEffect(() => {
+    if (!given) return;
+    setLinkToCopy(null);
+    setNotice(given);
+  }, [given]);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // A notice has said what it had to after a few seconds; an error stays
