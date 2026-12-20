@@ -1,6 +1,6 @@
 import { zoneLoops } from './zoneLoops';
 import { rectFrame, type Vec2 } from '@zones/engine';
-import { DEFAULT_PROJECT, checkProject, type ProjectCheck } from './project';
+import { DEFAULT_PROJECT, checkProject, type Project, type ProjectCheck } from './project';
 import type { PlanSheet } from './planSheet';
 import type { ZoneTable } from './zoneDimensions';
 import { ZONE_LABELS } from './zoneColors';
@@ -9,7 +9,9 @@ import { pdfSafe } from './pdfText';
 // A drawing declares physical units separately from how it formats dimensions.
 // Only import an unambiguous footprint. A bounding box would silently turn
 // a courtyard or an angled corner into roof area.
-export function importFootprint(text: string): ProjectCheck {
+// The drawing supplies a building, not settings: basis, units, board width and
+// layout stay as the user has them.
+export function importFootprint(text: string, current: Project = DEFAULT_PROJECT): ProjectCheck {
   try {
     const doc = JSON.parse(text);
     const units = new Map([
@@ -33,7 +35,7 @@ export function importFootprint(text: string): ProjectCheck {
       return [x * scale, y * scale];
     });
     const { length, width } = rectFrame(points);
-    return checkProject({ ...DEFAULT_PROJECT, form: { projectName: doc.name ?? '', length, width } });
+    return checkProject({ ...current, form: { projectName: doc.name ?? '', length, width } });
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Invalid drawing' };
   }

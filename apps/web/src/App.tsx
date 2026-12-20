@@ -130,7 +130,12 @@ export function App() {
     () => ({ form, boardSize, units, basis, layout, engineVersion: ENGINE_VERSION }),
     [form, boardSize, units, basis, layout]
   );
-  const checkpoint = useRef<Project | undefined>(initial.project);
+  // The untouched default is not a job anyone made, so it is not worth keeping in History.
+  const checkpoint = useRef<Project | undefined>(initial.isDefault ? undefined : initial.project);
+  // Idempotent, so StrictMode's second run is harmless.
+  useEffect(() => {
+    if (initial.badLink && window.location.hash) clearLinkFromAddress();
+  }, [initial]);
   const lastSaved = useRef(initial.project);
   const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {

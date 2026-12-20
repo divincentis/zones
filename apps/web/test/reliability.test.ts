@@ -125,3 +125,42 @@ it('exports full-size plan lines in feet and the reported quantities', () => {
   const csv = zoneCsv(computeZoneTables(result, undefined, 'decimal'), calculationBasis(result));
   expect(csv).toContain('"Roof total","9600.0000"');
 });
+
+it('ASCE names the pitch limit before the 60 ft limit on a steep low gable', () => {
+  const outcome = computeZones(formWith({ roofType: 'gable', pitchDegrees: 89, eaveHeight: 22 }), undefined, {
+    basis: 'asce7-22',
+    layout: 'exact',
+  });
+  expect(outcome).toMatchObject({ ok: false });
+  expect(!outcome.ok && outcome.error).toMatch(/limited to 7°/);
+});
+
+it('importing a drawing keeps the basis, units, board width and layout', () => {
+  const current = { ...DEFAULT_PROJECT, basis: 'fm1-28', units: 'decimal', boardSize: 8, layout: 'rounded' } as const;
+  const drawing = JSON.stringify({
+    format: 'browser-2d-draft',
+    units: { drawingUnit: 'feet' },
+    entities: [{ type: 'PLINE', closed: true, points: [{ x: 0, y: 0 }, { x: 0, y: 40 }, { x: 90, y: 40 }, { x: 90, y: 0 }] }],
+  });
+  expect(importFootprint(drawing, current)).toMatchObject({
+    ok: true,
+    project: { basis: 'fm1-28', units: 'decimal', boardSize: 8, layout: 'rounded', form: { length: 40, width: 90 } },
+  });
+});
+
+it('flags an unreadable link for removal and a fresh start as the default', () => {
+  const data = new Map<string, string>();
+  const stub = (hash: string) =>
+    vi.stubGlobal('window', {
+      localStorage: { getItem: data.get.bind(data), setItem: data.set.bind(data) },
+      location: { hash },
+    });
+  stub('#v=9');
+  expect(loadInitialProject()).toMatchObject({ badLink: true, isDefault: true, notice: { error: true } });
+  stub('#' + projectToFragment(DEFAULT_PROJECT));
+  expect(loadInitialProject()).toMatchObject({ badLink: false, hadLink: true, isDefault: false });
+  stub('');
+  expect(loadInitialProject()).toMatchObject({ badLink: false, isDefault: true });
+  writeAutosave({ ...DEFAULT_PROJECT, form: formWith({ length: 77 }) });
+  expect(loadInitialProject()).toMatchObject({ isDefault: false });
+});
