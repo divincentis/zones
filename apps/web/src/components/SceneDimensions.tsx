@@ -22,7 +22,7 @@ import { steppedSections, type PlanRect } from '../lib/steppedSections';
 import {
   monoslopeDimensions,
   fmt,
-  fmtDoubledWidth,
+  gableDimensions,
   fmtWidth,
   roundUpToBoard,
   shownExtent,
@@ -269,28 +269,19 @@ function SteepRoofDimensions({
   result,
   maxSpan,
   facing,
-  boardSize,
 }: {
   result: ComputationResult;
   maxSpan: number;
   facing: Facing;
-  boardSize?: number | null;
 }) {
   const units = useContext(LengthUnitsContext);
   const { building, roof } = result;
   if (!isSteepRoofResult(roof) || !building.roof.ridgeLine) return null;
   const { frame, ridgeAxis, perpExtent } = resolveRidgeGeometry(building);
 
-  // Board-rounded band distances drive line positions (matching the actual,
-  // also-rounded 3D pieces); fmtWidth is still given the exact roof.*Band
-  // value for its own "(min ...)" figure.
-  // Above 45° the roof is wall construction and nothing is board-rounded
-  // (see steepRoofZones.ts), so its call-outs stay exact too.
   const asWall = roof.pitchBand === '45+';
-  const boards = asWall ? undefined : (boardSize ?? undefined);
-  const round = (n: number) => (boards ? roundUpToBoard(n, boards) : n);
-  const rakeBand = round(roof.rakeBand);
-  const ridgeOrEaveBand = round(roof.ridgeOrEaveBand);
+  const { rake: rakeBand, ridgeOrEave: ridgeOrEaveBand } = roof.applied;
+  const bands = gableDimensions(roof, units);
 
   // The footprint frame's u/v axes always align with world x/y for this
   // app's axis-aligned rectangles (see rectFrame), so the camera-facing
@@ -332,7 +323,7 @@ function SteepRoofDimensions({
       <DimensionLine
         from={at(0, gap)}
         to={at(rakeBand, gap)}
-        label={`${asWall ? 'Zone 5' : 'Zone 2/3'} (rake) = ${fmtWidth(roof.rakeBand, boards, units)}`}
+        label={`${asWall ? 'Zone 5' : 'Zone 2/3'} (rake) = ${bands.rake}`}
         color={AMBER}
       />
       {asWall ? (
@@ -348,14 +339,14 @@ function SteepRoofDimensions({
         <DimensionLine
           from={at(gap2, ridgeCenter - ridgeOrEaveBand)}
           to={at(gap2, ridgeCenter + ridgeOrEaveBand)}
-          label={`Zone 3 (ridge) = ${fmtDoubledWidth(roof.ridgeOrEaveBand, boardSize ?? undefined, units)}`}
+          label={`Zone 3 (ridge) = ${bands.acrossRidge}`}
           color={BLUE}
         />
       ) : (
         <DimensionLine
           from={at(gap2, 0)}
           to={at(gap2, ridgeOrEaveBand)}
-          label={`Zone 3 (eave) = ${fmtWidth(roof.ridgeOrEaveBand, boardSize ?? undefined, units)}`}
+          label={`Zone 3 (eave) = ${bands.side}`}
           color={BLUE}
         />
       )}
@@ -855,7 +846,7 @@ export function SceneDimensions({
     <LengthUnitsContext.Provider value={units}>
       <LabelCollisionProvider>
         {roof.kind === 'gable' ? (
-          <SteepRoofDimensions result={result} maxSpan={maxSpan} facing={facing} boardSize={boardSize} />
+          <SteepRoofDimensions result={result} maxSpan={maxSpan} facing={facing} />
         ) : roof.kind === 'monoslope' ? (
           <MonoslopeRoofDimensions result={result} maxSpan={maxSpan} facing={facing} boardSize={boardSize} />
         ) : roof.kind === 'stepped' ? (

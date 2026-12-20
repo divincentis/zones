@@ -11,7 +11,7 @@ import {
 } from './buildModel';
 import { formatLength, lengthUnitsNote, type LengthUnits } from './lengthFormat';
 import { describeBranch, WALL_NAMES } from './terms';
-import { monoslopeSummary, layoutDescription, shownExtent } from './zoneDimensions';
+import { gableDimensions, monoslopeSummary, layoutDescription, shownExtent } from './zoneDimensions';
 
 /** One line describing the building, for the plan sheet's title block. */
 export function buildingSummary(form: FormState, result: ComputationResult, units: LengthUnits): string {
@@ -189,20 +189,23 @@ export function keyFigures(
         'Overhang and parapet are not modeled for monoslope roofs. Walls are built up to the roof: the high wall and the sloped side walls are in the Zone 4 and 5 areas.',
       ];
     } else {
-      add('Rake band', len(roof.rakeBand));
+      const bands = gableDimensions(roof, units);
+      const ridge = roof.pitchBand === '7-27';
+      const sideLabel = ridge && result.layout === 'rounded' ? 'Ridge band per side' : ridge ? 'Ridge band' : 'Eave band';
+      add('Rake band', bands.rake);
       add(
-        (roof.pitchBand === '7-27' ? 'Ridge' : roof.pitchBand === '45+' ? 'Peak' : 'Eave') + ' band',
+        roof.pitchBand === '45+' ? 'Peak band' : sideLabel,
         roof.pitchBand === '45+'
-          ? `a drop of ${len(roof.ridgeBandDrop ?? 0)} (${len(roof.ridgeOrEaveBand)} in plan)`
-          : len(roof.ridgeOrEaveBand)
+          ? `a drop of ${len(roof.ridgeBandDrop ?? 0)} (${bands.side} in plan)`
+          : bands.side
       );
       lines = [
         `Building: ${footprint}, ${len(form.eaveHeight)} to the eave. Gable roof at ${form.pitchDegrees}°, ridge along the ${form.ridgeAlong}.`,
         `Corner width a (walls and roof bands): ${wall.pdf}. Least plan dimension ${wall.least}.`,
         `Pitch band ${pitch}.`,
         roof.pitchBand === '45+'
-          ? `Rake band ${len(roof.rakeBand)}. Peak band: a drop of ${len(roof.ridgeBandDrop ?? 0)}, which is ${len(roof.ridgeOrEaveBand)} in plan each side of the ridge.`
-          : `Rake band ${len(roof.rakeBand)}. ${roof.pitchBand === '7-27' ? 'Ridge' : 'Eave'} band ${len(roof.ridgeOrEaveBand)}.`,
+          ? `Rake band ${bands.rake}. Peak band: a drop of ${len(roof.ridgeBandDrop ?? 0)}, which is ${bands.side} in plan each side of the ridge.`
+          : `Rake band ${bands.rake}. ${sideLabel} ${bands.side}.`,
         roof.pitchBand === '45+'
           ? 'Above 45° the roof is zoned as wall construction (FM 1-28 section 3.4.6): its slopes carry Zones 4 and 5. The peak band is taken as a vertical drop of a.'
           : undefined,
