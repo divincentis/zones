@@ -30,3 +30,41 @@ export function lengthUnitsNote(units: LengthUnits): string {
     ? 'Lengths are rounded up to the whole inch.'
     : 'Lengths are in decimal feet.';
 }
+
+/** A length as `formatLength` writes it, back as a number of feet. */
+function shownFeet(feet: number, units: LengthUnits): number {
+  return units === 'decimal' ? Number(feet.toFixed(2)) : Math.ceil(Math.abs(feet) * 12 - 1e-6) / 12;
+}
+
+/**
+ * The difference between the two roofs of a stepped building. The engine's
+ * classifyStep decides the treatment; this only keeps the text on the same
+ * side of the cutoff. A difference just under it would otherwise round up to
+ * the cutoff itself (9.95 ft is 10'-0", 9.999 ft is 10.00 ft) and be printed
+ * beside "under 10 ft", so it is written as "under 10'-0"" instead.
+ */
+export function formatStepDifference(
+  step: { heightDifference: number; treatment: 'separate' | 'combined' },
+  threshold: number,
+  units: LengthUnits
+): string {
+  const text = formatLength(step.heightDifference, units);
+  return step.treatment === 'combined' && shownFeet(step.heightDifference, units) >= threshold - 1e-9
+    ? `under ${formatLength(threshold, units)}`
+    : text;
+}
+
+/**
+ * Whether two roof levels, each rounded as written, look at least `threshold`
+ * apart when the treatment says they are not (22 ft and 31.99 ft read as
+ * 22'-0" and 32'-0"). Wherever both levels are listed, say they are rounded.
+ */
+export function stepLevelsLookSeparate(
+  lower: number,
+  upper: number,
+  treatment: 'separate' | 'combined',
+  threshold: number,
+  units: LengthUnits
+): boolean {
+  return treatment === 'combined' && Math.abs(shownFeet(upper, units) - shownFeet(lower, units)) >= threshold - 1e-9;
+}

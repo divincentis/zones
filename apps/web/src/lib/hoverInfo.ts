@@ -4,7 +4,7 @@ import { rectangleMeasures } from '@zones/engine';
 import type { AnyZoneId } from './zoneColors';
 import type { ComputationResult } from './buildModel';
 import { describeBranch } from './terms';
-import { formatLength, type LengthUnits } from './lengthFormat';
+import { formatLength, formatStepDifference, type LengthUnits } from './lengthFormat';
 import {
   isMonoslopeRoofResult,
   isSteepRoofResult,
@@ -69,8 +69,8 @@ export function describeRoofHover(
   if (isSteppedRoofResult(roof)) {
     const parts = [
       roof.treatment === 'separate'
-        ? `roof elevations differ by ${len(roof.heightDifference)} (>= ${roof.threshold} ft) — zoned as two roofs, Fig. 3.2.2b`
-        : `roof elevations differ by ${len(roof.heightDifference)} (< ${roof.threshold} ft) — zoned as one roof, Fig. 3.2.2c`,
+        ? `roof elevations differ by ${formatStepDifference(roof, roof.threshold, units)} (>= ${roof.threshold} ft) — zoned as two roofs, Fig. 3.2.2b`
+        : `roof elevations differ by ${formatStepDifference(roof, roof.threshold, units)} (< ${roof.threshold} ft) — zoned as one roof, Fig. 3.2.2c`,
     ];
     parts.push(
       roof.regions

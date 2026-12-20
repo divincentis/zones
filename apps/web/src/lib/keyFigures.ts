@@ -9,7 +9,13 @@ import {
   type ComputationResult,
   type FormState,
 } from './buildModel';
-import { formatLength, lengthUnitsNote, type LengthUnits } from './lengthFormat';
+import {
+  formatLength,
+  formatStepDifference,
+  lengthUnitsNote,
+  stepLevelsLookSeparate,
+  type LengthUnits,
+} from './lengthFormat';
 import { describeBranch, WALL_NAMES } from './terms';
 import { gableDimensions, monoslopeSummary, layoutDescription, shownExtent } from './zoneDimensions';
 
@@ -129,7 +135,11 @@ export function keyFigures(
     const upper = wallFacts(step!.upperWalls);
     add(
       'Roof levels',
-      `${len(roof.lower.elevation)} and ${len(roof.upper.elevation)}, ${len(roof.heightDifference)} apart`
+      `${len(roof.lower.elevation)} and ${len(roof.upper.elevation)}` +
+        (stepLevelsLookSeparate(roof.lower.elevation, roof.upper.elevation, roof.treatment, roof.threshold, units)
+          ? ' (each rounded up), '
+          : ', ') +
+        `${formatStepDifference(roof, roof.threshold, units)} apart`
     );
     add(
       'Zoned as',
@@ -154,7 +164,7 @@ export function keyFigures(
       `Section 1: ${footprint}, roof at ${len(form.eaveHeight)}.`,
       `Section 2: ${len(form.stepSpan)} along the ${WALL_NAMES[form.stepEdge]} by ${len(form.stepDepth)} out from it, ` +
         `starting ${len(form.stepOffset)} along that wall; roof at ${len(form.stepEaveHeight)}.`,
-      `The roofs differ by ${len(roof.heightDifference)}: ${
+      `The roofs differ by ${formatStepDifference(roof, roof.threshold, units)}: ${
         roof.treatment === 'separate'
           ? `${roof.threshold} ft or more, so they are zoned as two roofs (Fig. 3.2.2b).`
           : `under ${roof.threshold} ft, so they are zoned as one roof over the whole footprint (Fig. 3.2.2c).`

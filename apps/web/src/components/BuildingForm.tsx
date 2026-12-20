@@ -1,8 +1,8 @@
 import { MAX_NAME_LENGTH } from '../lib/project';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { classifyStep, type RoofType } from '@zones/engine';
+import { classifyStep, STEP_SEPARATE_TREATMENT_THRESHOLD_FT, type RoofType } from '@zones/engine';
 import { isPlainNumber, parseFeet } from '../lib/feetInches';
-import { formatLength, type LengthUnits } from '../lib/lengthFormat';
+import { formatLength, formatStepDifference, type LengthUnits } from '../lib/lengthFormat';
 import { WALL_NAMES } from '../lib/terms';
 import type { FormState, MonoslopeHighSideChoice, RidgeAxisChoice, StepEdgeChoice } from '../lib/buildModel';
 
@@ -373,7 +373,7 @@ export function BuildingForm({
             ) : (
               <>
                 The two roofs are{' '}
-                <strong>{formatLength(step.heightDifference, units)}</strong> apart, so
+                <strong>{formatStepDifference(step, STEP_SEPARATE_TREATMENT_THRESHOLD_FT, units)}</strong> apart, so
                 they are zoned as{' '}
                 {step.treatment === 'separate'
                   ? 'two separate roofs (10 ft or more: Fig. 3.2.2b)'

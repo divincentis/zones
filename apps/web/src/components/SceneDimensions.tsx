@@ -27,7 +27,7 @@ import {
   roundUpToBoard,
   shownExtent,
 } from '../lib/zoneDimensions';
-import { DEFAULT_LENGTH_UNITS, formatLength, type LengthUnits } from '../lib/lengthFormat';
+import { DEFAULT_LENGTH_UNITS, formatLength, formatStepDifference, type LengthUnits } from '../lib/lengthFormat';
 
 /**
  * How the call-outs write a length. A context rather than a prop on each of
@@ -604,7 +604,7 @@ function SteppedRoofDimensions({
         to={planToWorld([abutMidX, abutMidY], roof.upper.elevation)}
         // Just the figure: what the step means for the zoning is in the panel,
         // and spelled out here it was a sentence laid across the model.
-        label={`Step = ${formatLength(roof.heightDifference, units)}`}
+        label={`Step = ${formatStepDifference(roof, roof.threshold, units)}`}
         color={RED}
       />
     </group>
