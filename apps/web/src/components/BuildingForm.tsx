@@ -16,6 +16,8 @@ interface Props {
   asce: boolean;
   boardSize: number | null;
   onBoardSizeChange: (boardSize: number | null) => void;
+  /** False when a board width would change nothing on this building (a gable over 45°). */
+  boardRoundingApplies?: boolean;
 }
 
 const FIELD_STYLE: CSSProperties = {
@@ -226,6 +228,7 @@ export function BuildingForm({
   onNameChange,
   boardSize,
   onBoardSizeChange,
+  boardRoundingApplies = true,
   units,
   onUnitsChange,
 }: Props) {
@@ -498,6 +501,13 @@ export function BuildingForm({
           </>
         )}
       </div>
+      {boardSize !== null && !boardRoundingApplies && (
+        <div style={{ ...NOTE_STYLE, marginBottom: 14 }}>
+          Above 45° this roof is zoned as wall construction, and wall zones are not rounded to boards, so nothing
+          here is board-rounded and the building is shown exact. Your board width and layout are kept for a lower
+          pitch.
+        </div>
+      )}
 
       <div style={ROW_STYLE}>
         <label style={LABEL_STYLE} htmlFor="field-units">

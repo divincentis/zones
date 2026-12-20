@@ -6,7 +6,7 @@ import { AssumptionsPanel } from './components/AssumptionsPanel';
 import { DisclaimerModal } from './components/DisclaimerModal';
 import { HelpModal } from './components/HelpModal';
 import { ProjectBar } from './components/ProjectBar';
-import { computeZones, type FormState } from './lib/buildModel';
+import { boardRoundingApplies, computeZones, type FormState } from './lib/buildModel';
 import type { StandardView, ViewRequest } from './components/CameraRig';
 import type { HoverInfo } from './lib/hoverInfo';
 import type { LengthUnits } from './lib/lengthFormat';
@@ -103,7 +103,6 @@ export function App() {
   const [layout, setLayout] = useState(initial.project.layout);
   const [savedEngine, setSavedEngine] = useState(initial.project.engineVersion);
   const [boardSize, setBoardSize] = useState<number | null>(initial.project.boardSize);
-  const activeBoard = layout === 'rounded' ? boardSize : null;
   const [units, setUnits] = useState<LengthUnits>(initial.project.units);
   const [disclaimerAcknowledged, setDisclaimerAcknowledged] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -121,6 +120,10 @@ export function App() {
     const input = treatable ? building : { ...building, applyParapetTreatment: false };
     return computeZones(input, boardSize ?? undefined, { basis, layout });
   }, [building, boardSize, basis, layout]);
+  // A board width can be set and still change nothing (a gable over 45°). computeZones then lays the
+  // building out exact, and so does everything drawn or exported from it; the stored choice is untouched.
+  const roundingApplies = !outcome.ok || boardRoundingApplies(outcome.result);
+  const activeBoard = layout === 'rounded' && roundingApplies ? boardSize : null;
   // Whether FM 1-28 could zone what ASCE rejects; only asked while the ASCE error is showing.
   const fmCanZone = useMemo(
     () => !outcome.ok && basis === 'asce7-22' && computeZones(building, boardSize ?? undefined).ok,
@@ -277,6 +280,7 @@ export function App() {
           onChange={setBuilding}
           onNameChange={setTitle}
           boardSize={boardSize}
+          boardRoundingApplies={roundingApplies}
           onBoardSizeChange={(v) => {
             // Only toggling the board takeoff picks a layout; a width change keeps the user's choice.
             if ((v === null) !== (boardSize === null)) setLayout(v === null ? 'exact' : 'rounded');
@@ -289,7 +293,11 @@ export function App() {
           {boardSize !== null && (
             <label>
               Drawing and export
-              <select value={layout} onChange={(e) => setLayout(e.target.value as Project['layout'])}>
+              <select
+                value={roundingApplies ? layout : 'exact'}
+                disabled={!roundingApplies}
+                onChange={(e) => setLayout(e.target.value as Project['layout'])}
+              >
                 <option value="exact">Exact</option>
                 <option value="rounded">Board-rounded</option>
               </select>
