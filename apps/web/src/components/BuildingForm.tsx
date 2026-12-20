@@ -382,6 +382,13 @@ export function BuildingForm({
                 sections have to share a length of wall, and overhangs are not modeled there.
               </>
             )}
+            {form.overhangDepth > 0 && (
+              <>
+                {' '}
+                The {formatLength(form.overhangDepth, units)} overhang entered for the single roof is ignored while
+                the building is stepped. It returns if you turn the step off.
+              </>
+            )}
           </div>
         </>
       )}

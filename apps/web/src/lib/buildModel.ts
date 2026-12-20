@@ -96,7 +96,10 @@ export function buildFootprint(form: FormState): FootprintNode {
     roofType: 'flat',
     roof: {
       pitchDegrees: 0,
-      overhangDepth: form.overhangDepth,
+      // The engine rejects overhangs on stepped buildings. The field is hidden
+      // while the step is on, so ignore it rather than block the building, but
+      // keep the stored value so turning the step off restores it.
+      overhangDepth: form.stepEnabled ? 0 : form.overhangDepth,
       parapetHeight: form.parapetHeight,
       parapet: { heightFt: form.parapetHeight, continuous: form.parapetContinuous },
     },
