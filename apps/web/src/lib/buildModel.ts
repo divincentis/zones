@@ -96,7 +96,10 @@ export function buildFootprint(form: FormState): FootprintNode {
     roofType: 'flat',
     roof: {
       pitchDegrees: 0,
-      overhangDepth: form.overhangDepth,
+      // The engine rejects overhangs on stepped buildings. The field is hidden
+      // while the step is on, so ignore it rather than block the building, but
+      // keep the stored value so turning the step off restores it.
+      overhangDepth: form.stepEnabled ? 0 : form.overhangDepth,
       parapetHeight: form.parapetHeight,
       parapet: { heightFt: form.parapetHeight, continuous: form.parapetContinuous },
     },
@@ -163,6 +166,17 @@ export function isSteepRoofResult(roof: RoofZoneResult): roof is SteepRoofZoneRe
   return roof.kind === 'gable';
 }
 
+/**
+ * Whether a board width changes anything on this building. Above 45° a gable
+ * is zoned as wall construction (FM 1-28 §3.4.6), and wall zones are never
+ * rounded to boards, so neither its roof nor its walls are. Decided from the
+ * branch the engine took, not from equal areas: a valid rounding can leave a
+ * figure where it was.
+ */
+export function boardRoundingApplies(result: ComputationResult): boolean {
+  return !(isSteepRoofResult(result.roof) && result.roof.pitchBand === '45+');
+}
+
 export function isMonoslopeRoofResult(roof: RoofZoneResult): roof is MonoslopeRoofZoneResult {
   return roof.kind === 'monoslope';
 }
@@ -211,18 +225,24 @@ export function computeZones(
     if (!checked.ok) return { ok: false, error: checked.error };
     const structures = [buildFootprint(form)];
     if (form.stepEnabled) structures.push(buildStepSection(form));
-    return {
-      ok: true,
-      result: analyzeBuilding(
+    const analyze = (board: number | undefined, layout = options.layout) =>
+      analyzeBuilding(
         { structures, aBasis: form.aBasis },
         {
           applicationVersion: APP_VERSION,
           applyParapetTreatment: form.applyParapetTreatment,
-          boardSizeFt: boardSize,
+          boardSizeFt: board,
           ...options,
+          layout,
         }
-      ),
-    };
+      );
+    const result = analyze(boardSize);
+    // Nothing on this building is rounded to boards (see boardRoundingApplies),
+    // so lay it out exact: a rounded layout would only repeat the exact one
+    // while every table, note and export claimed it was rounded. The caller's
+    // board width and layout choice are left alone for when it applies again.
+    if (boardSize !== undefined && !boardRoundingApplies(result)) return { ok: true, result: analyze(undefined, 'exact') };
+    return { ok: true, result };
   } catch (err) {
     return {
       ok: false,

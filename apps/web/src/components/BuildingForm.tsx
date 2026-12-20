@@ -1,8 +1,8 @@
 import { MAX_NAME_LENGTH } from '../lib/project';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import type { RoofType } from '@zones/engine';
+import { classifyStep, STEP_SEPARATE_TREATMENT_THRESHOLD_FT, type RoofType } from '@zones/engine';
 import { isPlainNumber, parseFeet } from '../lib/feetInches';
-import { formatLength, type LengthUnits } from '../lib/lengthFormat';
+import { formatLength, formatStepDifference, type LengthUnits } from '../lib/lengthFormat';
 import { WALL_NAMES } from '../lib/terms';
 import type { FormState, MonoslopeHighSideChoice, RidgeAxisChoice, StepEdgeChoice } from '../lib/buildModel';
 
@@ -16,6 +16,8 @@ interface Props {
   asce: boolean;
   boardSize: number | null;
   onBoardSizeChange: (boardSize: number | null) => void;
+  /** False when a board width would change nothing on this building (a gable over 45°). */
+  boardRoundingApplies?: boolean;
 }
 
 const FIELD_STYLE: CSSProperties = {
@@ -226,6 +228,7 @@ export function BuildingForm({
   onNameChange,
   boardSize,
   onBoardSizeChange,
+  boardRoundingApplies = true,
   units,
   onUnitsChange,
 }: Props) {
@@ -234,6 +237,7 @@ export function BuildingForm({
   // A hidden, invalid pitch must not prevent a flat building being saved.
   const flatPitch = form.pitchDegrees >= 0 && form.pitchDegrees < 90 ? form.pitchDegrees : 0;
   const stepped = form.stepEnabled;
+  const step = classifyStep(form.eaveHeight, form.stepEaveHeight);
   const hasRidge = !stepped && (form.roofType === 'gable' || form.roofType === 'hip');
   const isMonoslope = !stepped && form.roofType === 'monoslope';
   const isFlat = !stepped && form.roofType === 'flat';
@@ -372,13 +376,20 @@ export function BuildingForm({
             ) : (
               <>
                 The two roofs are{' '}
-                <strong>{formatLength(Math.abs(form.stepEaveHeight - form.eaveHeight), units)}</strong> apart, so
+                <strong>{formatStepDifference(step, STEP_SEPARATE_TREATMENT_THRESHOLD_FT, units)}</strong> apart, so
                 they are zoned as{' '}
-                {Math.abs(form.stepEaveHeight - form.eaveHeight) >= 10
+                {step.treatment === 'separate'
                   ? 'two separate roofs (10 ft or more: Fig. 3.2.2b)'
                   : 'one roof over the whole footprint (under 10 ft: Fig. 3.2.2c)'}
                 . Both sections are flat: FM 1-28 has no figure for a pitched roof where sections meet. The
                 sections have to share a length of wall, and overhangs are not modeled there.
+              </>
+            )}
+            {form.overhangDepth > 0 && (
+              <>
+                {' '}
+                The {formatLength(form.overhangDepth, units)} overhang entered for the single roof is ignored while
+                the building is stepped. It returns if you turn the step off.
               </>
             )}
           </div>
@@ -490,6 +501,13 @@ export function BuildingForm({
           </>
         )}
       </div>
+      {boardSize !== null && !boardRoundingApplies && (
+        <div style={{ ...NOTE_STYLE, marginBottom: 14 }}>
+          Above 45° this roof is zoned as wall construction, and wall zones are not rounded to boards, so nothing
+          here is board-rounded and the building is shown exact. Your board width and layout are kept for a lower
+          pitch.
+        </div>
+      )}
 
       <div style={ROW_STYLE}>
         <label style={LABEL_STYLE} htmlFor="field-units">

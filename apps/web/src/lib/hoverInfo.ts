@@ -1,10 +1,10 @@
 import { asceGoverningTerm } from './keyFigures';
-import { monoslopeSummary } from './zoneDimensions';
+import { gableDimensions, monoslopeSummary } from './zoneDimensions';
 import { rectangleMeasures } from '@zones/engine';
 import type { AnyZoneId } from './zoneColors';
 import type { ComputationResult } from './buildModel';
 import { describeBranch } from './terms';
-import { formatLength, type LengthUnits } from './lengthFormat';
+import { formatLength, formatStepDifference, type LengthUnits } from './lengthFormat';
 import {
   isMonoslopeRoofResult,
   isSteepRoofResult,
@@ -48,22 +48,19 @@ export function describeRoofHover(
       `pitch band ${pitchBandLabel(roof.pitchBand)}`,
       `a = ${len(roof.a.a)} (${describeBranch(roof.a.governingBranch)})`,
     ];
+    const bands = gableDimensions(roof, units);
     if (roof.pitchBand === '45+') {
       parts.push('above 45° the roof is zoned as wall construction (FM 1-28 §3.4.6)');
       if (zoneId === '5') {
         parts.push(
-          `strip up each rake = a = ${len(roof.rakeBand)}; band at the peak = a vertical drop of ` +
-            `${len(roof.ridgeBandDrop ?? 0)} (${len(roof.ridgeOrEaveBand)} in plan each side of the ridge)`
+          `strip up each rake = ${bands.rake}; band at the peak = a vertical drop of ` +
+            `${len(roof.ridgeBandDrop ?? 0)} (${bands.side} in plan each side of the ridge)`
         );
       }
-    } else if (zoneId === '3') {
-      parts.push(
-        roof.pitchBand === '7-27'
-          ? `ridge band = a = ${len(roof.ridgeOrEaveBand)} x rake band = a = ${len(roof.rakeBand)} (ridge x rake overlap)`
-          : `corner = a x a = ${len(roof.rakeBand)} x ${len(roof.ridgeOrEaveBand)}`
-      );
-    } else if (zoneId === '2') {
-      parts.push(`band width = a = ${len(roof.rakeBand)}`);
+    } else if (zoneId === '3' || zoneId === '2') {
+      parts.push(`rake band = ${bands.rake}`);
+      if (roof.pitchBand === '7-27') parts.push(`across ridge = ${bands.acrossRidge}`);
+      else if (zoneId === '3') parts.push(`eave band = ${bands.side}`);
     }
     parts.push(roof.source);
     return { zoneId, source: 'roof', area, note: parts.join(' · ') };
@@ -72,8 +69,8 @@ export function describeRoofHover(
   if (isSteppedRoofResult(roof)) {
     const parts = [
       roof.treatment === 'separate'
-        ? `roof elevations differ by ${len(roof.heightDifference)} (>= ${roof.threshold} ft) — zoned as two roofs, Fig. 3.2.2b`
-        : `roof elevations differ by ${len(roof.heightDifference)} (< ${roof.threshold} ft) — zoned as one roof, Fig. 3.2.2c`,
+        ? `roof elevations differ by ${formatStepDifference(roof, roof.threshold, units)} (>= ${roof.threshold} ft) — zoned as two roofs, Fig. 3.2.2b`
+        : `roof elevations differ by ${formatStepDifference(roof, roof.threshold, units)} (< ${roof.threshold} ft) — zoned as one roof, Fig. 3.2.2c`,
     ];
     parts.push(
       roof.regions

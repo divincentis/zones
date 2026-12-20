@@ -1,4 +1,4 @@
-import { type MonoslopeRoofZoneResult, rectangleMeasures, roofSlopeFactor, roundUpToBoard } from '@zones/engine';
+import { type SteepRoofZoneResult, type MonoslopeRoofZoneResult, rectangleMeasures, roofSlopeFactor, roundUpToBoard } from '@zones/engine';
 import {
   isMonoslopeRoofResult,
   isSteepRoofResult,
@@ -49,20 +49,18 @@ export const fmtWidth = (n: number, boardSize: number | undefined, units: Length
   return `${fmt(roundUpToBoard(n, boardSize), units)} (min ${fmt(n, units)})`;
 };
 
-/**
- * Formats a band that straddles a centerline symmetrically (the 7°-27° Zone
- * 3 ridge band, `2a`), where `perSide` is the exact per-side distance (`a`).
- * The engine rounds and clamps *that* per-side distance before mirroring it
- * across the centerline to build the piece — rounding the already-doubled
- * total instead (i.e. `roundUpToBoard(2 * perSide, boardSize)`) can land on
- * a different, smaller multiple than `2 * roundUpToBoard(perSide, boardSize)`
- * and disagree with the actual geometry, so this must match the engine's
- * per-side-then-double order, not double-then-round.
- */
-export const fmtDoubledWidth = (perSide: number, boardSize: number | undefined, units: LengthUnits) => {
-  if (!boardSize || boardSize <= 0) return fmt(2 * perSide, units);
-  return `${fmt(2 * roundUpToBoard(perSide, boardSize), units)} (min ${fmt(2 * perSide, units)})`;
-};
+// A ridge spans two independently clipped half-bands. Double the applied
+// distance only after clipping, including for the 3D dimension endpoints.
+export function gableDimensions(roof: SteepRoofZoneResult, units: LengthUnits) {
+  const { rake, ridgeOrEave } = roof.applied;
+  const width = (applied: number, exact: number) =>
+    applied > exact ? fmt(applied, units) + ' (min ' + fmt(exact, units) + ')' : fmt(applied, units);
+  return {
+    rake: width(rake, roof.rakeBand),
+    side: width(ridgeOrEave, roof.ridgeOrEaveBand),
+    acrossRidge: width(2 * ridgeOrEave, 2 * roof.ridgeOrEaveBand),
+  };
+}
 
 /**
  * Per-zone dimension rows for the "Zone areas" table (and the PDF's copy of
@@ -316,17 +314,21 @@ function roofZoneDimensions(
   }
 
   if (isSteepRoofResult(roof)) {
-    out['2'] = [{ label: 'Depth from rake', formula: 'a', value: fmtWidth(roof.rakeBand, boardSize, units) }];
+    const bands = gableDimensions(roof, units);
     out['3'] =
       roof.pitchBand === '7-27'
         ? [
             {
               label: 'Width (straddles ridge)',
               formula: '2a',
-              value: fmtDoubledWidth(roof.ridgeOrEaveBand, boardSize, units),
+              value: bands.acrossRidge,
             },
           ]
-        : [{ label: 'Width from eave', formula: 'a', value: fmtWidth(roof.ridgeOrEaveBand, boardSize, units) }];
+        : [{ label: 'Width from eave', formula: 'a', value: bands.side }];
+    // When the eave bands meet there may be no Zone 2 row to carry the rake dimension.
+    const rake = { label: 'Depth from rake', formula: 'a', value: bands.rake };
+    if (roof.pieces.some((p) => p.zoneId === '2')) out['2'] = [rake];
+    else out['3'].push(rake);
     return out;
   }
 

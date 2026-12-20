@@ -61,6 +61,18 @@ describe('computeSteppedRoofZones — treatment selection (Table 3.2.2a note, p.
     expect(result.regions.map((r) => r.role)).toEqual(['lower', 'upper']);
   });
 
+  it('keeps a ten-foot split with matching fractional elevations in either order', () => {
+    for (const offset of [0.3, ...Array.from({ length: 12 }, (_, i) => i / 12)]) {
+      for (const [a, b] of [[22, 32], [32, 22]] as const) {
+        const result = computeSteppedRoofZones(fullWidthStep(a + offset, b + offset), 'boundingRect');
+        expect(result.heightDifference).toBe(10);
+        expect(result.treatment).toBe('separate');
+      }
+    }
+    const below = computeSteppedRoofZones(fullWidthStep(22.3, 32.3 - 1e-8), 'boundingRect');
+    expect(below.treatment).toBe('combined');
+  });
+
   it('uses combined (Fig. 3.2.2c) treatment just below 10 ft', () => {
     const result = computeSteppedRoofZones(fullWidthStep(20, 29.9), 'boundingRect');
     expect(result.treatment).toBe('combined');

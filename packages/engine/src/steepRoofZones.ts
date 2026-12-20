@@ -60,6 +60,8 @@ export interface SteepRoofZoneResult {
    * is the plan run of a vertical drop of `a` — see `ridgeBandDrop`.
    */
   ridgeOrEaveBand: number;
+  /** Plan widths used to cut the pieces, after board rounding and clipping on each axis. */
+  applied: { rake: number; ridgeOrEave: number };
   /** Above 45° only: the ridge band's vertical depth below the peak, `a` clamped to the roof's rise. */
   ridgeBandDrop?: number;
   /**
@@ -125,6 +127,7 @@ export function computeSteepRoofZones(
   const rakeBandGeom = Math.min(round(a.a), rakeExtent / 2);
   const ridgeOrEaveBandGeom = Math.min(round(a.a), perpExtent / 2);
 
+  const applied = { rake: rakeBandGeom, ridgeOrEave: ridgeOrEaveBandGeom };
   const pieces: ZonePiece[] = [];
   const addPiece = (zoneId: SteepRoofZoneId, b: Bounds) => {
     if (isDegenerate(b)) return;
@@ -182,6 +185,7 @@ export function computeSteepRoofZones(
       pitchBand: '45+',
       rakeBand,
       ridgeOrEaveBand: ridgeRun,
+      applied: { rake: rakeBandGeom, ridgeOrEave: ridgeRun },
       ridgeBandDrop: ridgeRun * tan,
       slopeFactor,
       kind: 'gable',
@@ -244,6 +248,7 @@ export function computeSteepRoofZones(
       pitchBand: '7-27',
       rakeBand,
       ridgeOrEaveBand,
+      applied,
       slopeFactor,
       kind: 'gable',
       source: 'FM Global 1-28 Fig 3.2.2d-1',
@@ -288,6 +293,7 @@ export function computeSteepRoofZones(
     pitchBand: '27-45',
     rakeBand,
     ridgeOrEaveBand,
+    applied,
     slopeFactor,
     kind: 'gable',
     source: 'FM Global 1-28 Fig 3.2.2d-2',

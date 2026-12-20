@@ -48,6 +48,52 @@ try {
   assert.equal(await length.inputValue(), '999');
   assert.equal(await basis.inputValue(), 'asce7-22');
   assert.equal(await page.getByLabel('Drawing and export').inputValue(), 'exact');
+
+  // A link followed within the open page changes only the fragment, so the page does not reload.
+  // open() goes through about:blank and would hide that; follow() changes the fragment alone.
+  const follow = (hash) => page.evaluate((h) => (location.hash = h), hash);
+  const savedForm = () => page.evaluate(() => JSON.parse(localStorage.getItem('zones.autosave'))?.form);
+  const projectName = page.getByLabel('Project name');
+  const showing = (input, value) => input.and(page.locator(`input[value="${value}"]`)).waitFor();
+  const alpha = '#v=2&basis=fm1-28&layout=exact&engineVersion=2.0.0&projectName=Alpha&length=150';
+  const bravo =
+    '#v=2&basis=fm1-28&layout=rounded&engineVersion=2.0.0&boardSize=8&projectName=Bravo&roofType=gable&pitchDegrees=20&length=90&width=60';
+  await open(alpha);
+  await length.fill('151');
+  // Within the 300 ms autosave delay: the edit to Alpha must be saved, not lost, as Bravo opens.
+  await follow(bravo);
+  await showing(projectName, 'Bravo');
+  await showing(length, '90');
+  assert.equal(await page.getByLabel('Roof type', { exact: true }).inputValue(), 'gable');
+  assert.equal(await basis.inputValue(), 'fm1-28');
+  assert.equal(await page.getByLabel('Drawing and export').inputValue(), 'rounded');
+  assert.ok((await page.locator('.results-figures').innerText()).includes('Ridge band per side'));
+  assert.deepEqual([(await savedForm()).projectName, (await savedForm()).length], ['Alpha', 151]);
+  assert.ok(page.url().includes('projectName=Bravo'), 'the followed link stays on the address');
+  // An untouched preview saves nothing.
+  await page.waitForTimeout(500);
+  assert.equal((await savedForm()).length, 151);
+  await page.goBack();
+  await showing(projectName, 'Alpha');
+  await showing(length, '150');
+  await page.goForward();
+  await showing(projectName, 'Bravo');
+  // An unreadable link says so and leaves the open building; somebody else's anchor changes nothing.
+  await follow('#v=9');
+  await page.getByText(/could not be read/).waitFor();
+  await follow('#top');
+  await page.waitForTimeout(400);
+  assert.equal(await projectName.inputValue(), 'Bravo');
+  // Bravo's first edit saves it and keeps Alpha in History.
+  await length.fill('91');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('zones.autosave')).form.length === 91);
+  await page.reload();
+  await button('I Understand').click();
+  await showing(projectName, 'Bravo');
+  await button('History').click();
+  await page.getByRole('button', { name: /Restore Alpha .*151/ }).click();
+  await showing(length, '151');
+
   await open('#v=1&roofType=hip&pitchDegrees=7');
   await page.locator('canvas').waitFor();
   await page.waitForTimeout(650);

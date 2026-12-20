@@ -15,10 +15,16 @@ import {
  * valid project is; nothing here trusts what it reads until that has.
  */
 
+/** Something to tell the user about how a building was opened. */
+export interface Notice {
+  text: string;
+  error?: boolean;
+}
+
 export interface InitialProject {
   project: Project;
   /** Something to tell the user about how the page opened, if there is anything. */
-  notice?: { text: string; error?: boolean };
+  notice?: Notice;
   /** The address carried a building, good or bad, which should now come off it. */
   hadLink: boolean;
   /** The address carried a building that could not be read: take it off at once, since there is nothing to preview. */
@@ -32,19 +38,11 @@ export interface InitialProject {
  * building. Failing either, the default building.
  */
 export function loadInitialProject(): InitialProject {
-  const linked = projectFromFragment(window.location.hash);
+  const linked = readLink(window.location.hash);
   if (linked?.ok) {
-    return {
-      project: linked.project,
-      notice: { text: 'Previewing a shared building. Editing it starts a new autosave.' },
-      hadLink: true,
-      badLink: false,
-      isDefault: false,
-    };
+    return { project: linked.project, notice: linked.notice, hadLink: true, badLink: false, isDefault: false };
   }
-  const notice = linked
-    ? { text: `The link's building could not be read (${linked.error}).`, error: true }
-    : undefined;
+  const notice = linked?.notice;
 
   const saved = readAutosave();
   return {
@@ -54,6 +52,24 @@ export function loadInitialProject(): InitialProject {
     badLink: linked !== null,
     isDefault: !saved,
   };
+}
+
+/**
+ * The building an address's fragment carries, with what to tell the user
+ * about it: null when the fragment is not one of ours (somebody else's
+ * anchor, or none), which leaves the open building alone. Read the same way
+ * as the page opens and when a link is followed within an open page.
+ */
+export function readLink(hash: string): { ok: true; project: Project; notice: Notice } | { ok: false; notice: Notice } | null {
+  const linked = projectFromFragment(hash);
+  if (!linked) return null;
+  if (linked.ok)
+    return {
+      ok: true,
+      project: linked.project,
+      notice: { text: 'Previewing a shared building. Editing it starts a new autosave.' },
+    };
+  return { ok: false, notice: { text: `The link's building could not be read (${linked.error}).`, error: true } };
 }
 
 export function readAutosave(): Project | null {
