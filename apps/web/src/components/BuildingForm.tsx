@@ -1,6 +1,6 @@
 import { MAX_NAME_LENGTH } from '../lib/project';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import type { RoofType } from '@zones/engine';
+import { classifyStep, type RoofType } from '@zones/engine';
 import { isPlainNumber, parseFeet } from '../lib/feetInches';
 import { formatLength, type LengthUnits } from '../lib/lengthFormat';
 import { WALL_NAMES } from '../lib/terms';
@@ -234,6 +234,7 @@ export function BuildingForm({
   // A hidden, invalid pitch must not prevent a flat building being saved.
   const flatPitch = form.pitchDegrees >= 0 && form.pitchDegrees < 90 ? form.pitchDegrees : 0;
   const stepped = form.stepEnabled;
+  const step = classifyStep(form.eaveHeight, form.stepEaveHeight);
   const hasRidge = !stepped && (form.roofType === 'gable' || form.roofType === 'hip');
   const isMonoslope = !stepped && form.roofType === 'monoslope';
   const isFlat = !stepped && form.roofType === 'flat';
@@ -372,9 +373,9 @@ export function BuildingForm({
             ) : (
               <>
                 The two roofs are{' '}
-                <strong>{formatLength(Math.abs(form.stepEaveHeight - form.eaveHeight), units)}</strong> apart, so
+                <strong>{formatLength(step.heightDifference, units)}</strong> apart, so
                 they are zoned as{' '}
-                {Math.abs(form.stepEaveHeight - form.eaveHeight) >= 10
+                {step.treatment === 'separate'
                   ? 'two separate roofs (10 ft or more: Fig. 3.2.2b)'
                   : 'one roof over the whole footprint (under 10 ft: Fig. 3.2.2c)'}
                 . Both sections are flat: FM 1-28 has no figure for a pitched roof where sections meet. The

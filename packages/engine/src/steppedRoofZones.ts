@@ -120,6 +120,17 @@ const EPS = 1e-9;
 
 export type SteppedTreatment = 'separate' | 'combined';
 
+// Equal inch offsets can subtract to just under 10 ft (22′2″ and 32′2″).
+// Bound roundoff by the input elevations, independent of display precision.
+export function classifyStep(a: number, b: number) {
+  const difference = Math.abs(a - b);
+  const tolerance = 2 * Number.EPSILON * Math.max(a, b);
+  const threshold = STEP_SEPARATE_TREATMENT_THRESHOLD_FT;
+  const heightDifference = Math.abs(difference - threshold) <= tolerance ? threshold : difference;
+  const treatment: SteppedTreatment = heightDifference >= threshold ? 'separate' : 'combined';
+  return { heightDifference, treatment };
+}
+
 export interface SteppedSectionSummary {
   id: string;
   /** Roof-plane elevation above grade, in feet. */
@@ -673,9 +684,7 @@ export function computeSteppedRoofZones(
   const upperElev = aIsLower ? elevB : elevA;
 
   const abutment = resolveAbutment(lowerRect, upperRect);
-  const heightDifference = upperElev - lowerElev;
-  const treatment: SteppedTreatment =
-    heightDifference >= STEP_SEPARATE_TREATMENT_THRESHOLD_FT ? 'separate' : 'combined';
+  const { heightDifference, treatment } = classifyStep(lowerElev, upperElev);
 
   const lowerRegionRect: RegionRect = { rect: lowerRect, elevation: lowerElev };
   const upperRegionRect: RegionRect = { rect: upperRect, elevation: upperElev };
